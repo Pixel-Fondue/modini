@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 import traceback, time, re, os, zipfile
-import modo, lx, lxifc
+import modo, lx, lxifc, sys
 import lxu.select, lxu.command
 import PySide
 from PySide import *
@@ -8,7 +8,7 @@ from PySide.QtCore import Qt
 import pyMopEditor
 from pyMopEditor import *
 
-
+Oplatform = sys.platform
 SERVER_NAME = "PythonMeshOpEditor"
 
 def GetMainWindow():
@@ -158,6 +158,8 @@ class pyModEditorGUI(QtGui.QMainWindow):
 		# setup Anim
 		self.move(500,200)
 		self.resize(500,500)
+		# Mac Specific for Menu
+		self.menuBar.setNativeMenuBar(False)
 		self.show()
 		#self.createAnim()
 		#self.startAnim()
@@ -264,7 +266,10 @@ class pyModEditorGUI(QtGui.QMainWindow):
 							print namePath
 							exFilePathsApp( namePath )
 							# Add file and replace \ characters with / for index.xml
-							exFileApp( namePath.split('examples\\'+selExample+'\\')[1].replace('\\', '/') )
+							if (Oplatform == 'darwin'):
+								exFileApp( namePath.split('examples/'+selExample+'/')[1].replace('\\', '/') )
+							else:
+								exFileApp( namePath.split('examples\\'+selExample+'\\')[1].replace('\\', '/') )
 							
 					# Generate Index Data
 					indexData = self.MakeIndex( selExample, exFilesList, 'Package will be available after you re-open the pyMop Editor.')
@@ -354,6 +359,8 @@ class pyModEditorGUI(QtGui.QMainWindow):
 	def buildMenu(self):
 		self.menuBar = QtGui.QMenuBar()
 		self.menuBar.setContentsMargins(0,0,0,0)
+		# Mas Specific for menu
+		self.menuBar.setNativeMenuBar(True)
 		self.menuDict = {}
 		# File
 		self.menuFile = QtGui.QMenu('File')
