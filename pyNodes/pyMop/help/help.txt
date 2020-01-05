@@ -2,7 +2,7 @@ The Python Mesh Operator has some additionally defined objects:
 
 pointObj:
 	# Info
-	'Point allows you to select, manipulat and create verts'
+	'Point allows you to select, manipulate and create verts'
 	# Declaration:
 	pointObj = lx.object.Point( meshObj.PointAccessor() )
 
@@ -63,7 +63,7 @@ storageObj:
 
 setStorage:
 	# Info
-	'setStorage is used to reduce the ammount of work it takes to set a storage object'
+	'setStorage is used to reduce the amount of work it takes to set a storage object'
 	# Definition
 	setStorage(self, storageObj, list, type = '')
 	# Example
@@ -150,7 +150,7 @@ polyVisitorObj:
 	#The polyObj is the PolygonAccessor that contains all of the'
 	#polygons on a mesh'
 	polyVis = polyVisitorObj(polyObj, init ='pass', eval ='pass')
-	# mode is wether or not to only use selected polys
+	# mode is whether or not to only use selected polys
 	# otherwise use 0 to visit all polys
 	polyObj.Enumerate(mode, polyVis, 0)
 	# you can now get the values from the visitor
@@ -176,7 +176,7 @@ mapVisitorObj:
 	#The mapObj is the MeshMapAccessor that contains all of the'
 	#maps on a mesh'
 	mapVis = mapVisitorObj(mapObj, init ='pass', eval ='pass')
-	# mode is wether or not to only use selected maps
+	# mode is whether or not to only use selected maps
 	# otherwise use 0 to visit all maps
 	mapObj.Enumerate(0, mapVis, 0)
 	# you can now get the values from the visitor
@@ -217,7 +217,7 @@ remap:
 	
 userVectorChannels:
 	# Info
-	'When it comes to vector user channels they are each a seperate channel'
+	'When it comes to vector user channels they are each a separate channel'
 	'This will return them all in a single package. If the channel is  == 3'
 	'This will return a Vector3 otherwise it will return a list'
 	# Declaration

@@ -43,6 +43,8 @@
 		<source target="pythonMeshOp/icons/Python_Icon.png">icons/Python_Icon.png</source>
 		<source target="pythonMeshOp/lxserv/CustomClasses.py">lxserv/CustomClasses.py</source>
 		<source target="pythonMeshOp/lxserv/CustomClasses.pyc">lxserv/CustomClasses.pyc</source>
+		<source target="pythonMeshOp/lxserv/pyMop_helpers.py">lxserv/pyMop_helpers.py</source>
+		<source target="pythonMeshOp/lxserv/pyMop_helpers.pyc">lxserv/pyMop_helpers.pyc</source>
 		<source target="pythonMeshOp/lxserv/pyMopEditor.py">lxserv/pyMopEditor.py</source>
 		<source target="pythonMeshOp/lxserv/pyMopEditor.pyc">lxserv/pyMopEditor.pyc</source>
 		<source target="pythonMeshOp/lxserv/PythonMeshOp.py">lxserv/PythonMeshOp.py</source>
