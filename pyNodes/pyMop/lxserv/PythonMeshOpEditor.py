@@ -626,8 +626,8 @@ class SetErrorLine(lxu.command.BasicCommand):
     def __init__(self):
         lxu.command.BasicCommand.__init__(self)
 
-        self.dyna_Add('meshOpID', lx.symbol.sTYPE_STRING)
-        self.dyna_Add('lineID', lx.symbol.sTYPE_STRING)
+        self.dyna_Add("meshOpID", lx.symbol.sTYPE_STRING)
+        self.dyna_Add("lineID", lx.symbol.sTYPE_STRING)
 
     def cd_Flags(self):
         return lx.symbol.fCMD_QUIET
