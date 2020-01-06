@@ -38,10 +38,10 @@ class pyModHelpGUI(QtGui.QMainWindow):
     """
     def __init__(self, parent=None):
         super(pyModHelpGUI, self).__init__(parent)
-        self.helpText = ''
+        self.helpText = ""
 
         EditorBase = QtGui.QWidget()
-        self.setWindowTitle('PyMOp Help')
+        self.setWindowTitle("PyMOp Help")
         self.setCentralWidget(EditorBase)
         EditorLayout = QtGui.QVBoxLayout()
         EditorLayout.setContentsMargins(4, 4, 4, 4)
@@ -643,7 +643,7 @@ class SetErrorLine(lxu.command.BasicCommand):
 
             item = modo.Item(itemID)
 
-            tagErrorID = lxu.lxID4('ERRO')
+            tagErrorID = lxu.lxID4("ERRO")
             tagError = lx.object.StringTag(item)
             tagError.Set(tagErrorID, line)
 
