@@ -642,6 +642,7 @@ class SetErrorLine(lxu.command.BasicCommand):
             line = self.dyna_String(1, 0)
 
             item = modo.Item(itemID)
+            editor = None
 
             tagErrorID = lxu.lxID4("ERRO")
             tagError = lx.object.StringTag(item)
@@ -652,7 +653,7 @@ class SetErrorLine(lxu.command.BasicCommand):
             for top in tops:
                 if top.windowTitle() == "PyMOp Editor: " + itemName:
                     child = top.children()[2]
-                    childCnt = len(child.chldren())
+                    childCnt = len(child.children())
                     if childCnt > 1:
                         editor = child.children()[1]
                     elif childCnt == 1:

@@ -3,13 +3,14 @@
 A group of helpers used to assist in various parts of pyMop
 """
 import os
-from lx.service import Mesh as MeshService
-from lx.object import StringTag
-from lxu import lxID4
-from modo import Matrix3, Matrix4
+import math
+import lx
+import lxu
+import modo
+from modo import Matrix3, Matrix4, Quaternion
 
 # Global services
-MESH_SERVICE = MeshService()
+MESH_SERVICE = lx.service.Mesh()
 
 
 # File Management
@@ -32,14 +33,8 @@ def dir_walk(path, count, sub=None):
         path = os.path.dirname(path)
 
     # If we are adding a directory after the walk
-    if sub is not None:
-        # If the incoming sub is a list, add all.
-        if type(sub) is list:
-            for sub_item in sub:
-                path = os.path.join(path, sub_item)
-        else:
-            # Otherwise add the directory/file to the
-            path = os.path.join(path, sub)
+    if sub:
+        path = os.path.join(path, sub)
 
     return path
 
@@ -136,6 +131,128 @@ def list_to_mat(matrix_list, m_type="column"):
     return Matrix
 
 
+def invert_xform(matrix_list, as_list=True):
+    """
+
+    Args:
+        matrix_list (Martix3 list): The list format of a matrix3
+        as_list (bool): Return as list or Matrix3
+
+    Returns:
+        mat3 (Matrix3 or list): The inverted matrix3
+    """
+    mat3 = Matrix3([[matrix_list[0], matrix_list[3], matrix_list[6]],
+                    [matrix_list[1], matrix_list[4], matrix_list[7]],
+                    [matrix_list[2], matrix_list[5], matrix_list[8]]])
+
+    mat3.invert()
+    if as_list:
+        return [matrix_list[0], matrix_list[3], matrix_list[6],
+                matrix_list[1], matrix_list[4], matrix_list[7],
+                matrix_list[2], matrix_list[5], matrix_list[8]]
+    else:
+        return mat3
+
+
+def remap(value, to_min, to_max, from_min, from_max, clamp=False, invert=False):
+    """ Method to remap a value based off of an input and output range.
+
+    Args:
+        value (float): The incoming value to remap
+        to_min (float): Minimum range to map to
+        to_max (float): Maximum range to map to
+        from_min (float): Minimum range to map from
+        from_max (float): Maximum range to map from
+        clamp (bool): Whether or not to clamp the value between to_min and to_max
+        invert (bool): Invert the output
+
+    Returns:
+        my_value (float): The remapped value
+    """
+    if clamp:
+        if invert:
+            my_value = (to_max - to_min) * (value - from_min) / (from_max - from_min) + to_min
+            my_value = (to_min - my_value) + to_max
+        else:
+            my_value = (to_max - to_min) * (value - from_min) / (from_max - from_min) + to_min
+
+        return max(min(my_value, to_max), to_min)
+    else:
+        if invert:
+            my_value = (to_max - to_min) * (value - from_min) / (from_max - from_min) + to_min
+            my_value = (to_min - my_value) + to_max
+        else:
+            my_value = (to_max - to_min) * (value - from_min) / (from_max - from_min) + to_min
+
+        return my_value
+
+
+def lerpf(float_from, float_to, value):
+    """ Method for linear interpolation between two floats.
+
+    Args:
+        float_from (float): Float from
+        float_to (float): Float to
+        value (float): Blend value between from and to
+
+    Returns:
+        (float): The interpolated value
+    """
+    return float_from * (1.0 - value) + float_to * value
+
+
+def quat_slerp(quat_a, quat_b, value):
+    """ Spherically interpolates between twp quaternions
+        math: http://www.euclideanspace.com/maths/algebra/realNormedAlgebra/quaternions/slerp/index.htm
+    Args:
+        quat_a (modo.Quaternion): The Quaternion to interpolate from
+        quat_b (modo.Quaternion): The Quaternion to interpolate to
+        value (float): The bland value between quat_a and quat_b
+
+    Returns:
+        qm (modo.Quaternion): The spherical interpolation between qa and qb
+    """
+
+    # Quaternion to return
+    quat_m = Quaternion()
+
+    # Calculate angle _a and _b.
+    cosHalfTheta = quat_a.w * quat_b.w + quat_a.x * quat_b.x + quat_a.y * quat_b.y + quat_a.z * quat_b.z
+
+    # if _a==_b or _a=-_b then theta = 0 and we can return _a
+    if abs(cosHalfTheta) >= 1.0:
+        quat_m.w = quat_a.w
+        quat_m.x = quat_a.x
+        quat_m.y = quat_a.y
+        quat_m.z = quat_a.z
+        return quat_m
+
+    # Calculate temporary values.
+    halfTheta = math.acos(cosHalfTheta);
+    sinHalfTheta = math.sqrt(1.0 - cosHalfTheta * cosHalfTheta)
+
+    # if theta = 180 degrees then result is not fully defined
+    # we could rotate around any axis normal to _a or _b
+    # compare floating point absolute
+    if math.fabs(sinHalfTheta) < 0.001:
+        quat_m.w = (quat_a.w * 0.5 + quat_b.w * 0.5)
+        quat_m.x = (quat_a.x * 0.5 + quat_b.x * 0.5)
+        quat_m.y = (quat_a.y * 0.5 + quat_b.y * 0.5)
+        quat_m.z = (quat_a.z * 0.5 + quat_b.z * 0.5)
+        return quat_m
+
+    ratio_a = math.sin((1 - value) * halfTheta) / sinHalfTheta
+    ratio_b = math.sin(value * halfTheta) / sinHalfTheta;
+
+    # Calculate the final Quaternion.
+    quat_m.w = (quat_a.w * ratio_a + quat_b.w * ratio_b)
+    quat_m.x = (quat_a.x * ratio_a + quat_b.x * ratio_b)
+    quat_m.y = (quat_a.y * ratio_a + quat_b.y * ratio_b)
+    quat_m.z = (quat_a.z * ratio_a + quat_b.z * ratio_b)
+
+    return quat_m
+
+
 # Item Helpers
 def get_identity(lx_mesh):
     """ Method to return the item that an lx mesh is contained in.
@@ -152,12 +269,49 @@ def get_identity(lx_mesh):
     return [item.Ident(), item.UniqueName()]
 
 
+def set_storage(storage_obj, s_list, s_type=""):
+    """ Method to set a storage object and dynamically update the size depending on the data
+        passed in.
+
+    Args:
+        storage_obj (lx.object.Storage()): The Storage object to set
+        s_list list(data): The array of items to set in the storage object.
+        s_type (str): The type of storage to set the object to
+
+    Returns:
+        None
+    """
+    # if type change request
+    if s_type != "":
+        storage_obj.setType(s_type)
+
+    storage_obj.setSize(len(s_list))
+    storage_obj.set(s_list)
+
+
+def storage_object(s_type, s_size=1):
+    """ Method to create a new storage object. just a light wrapped around the existing way to
+        maye it shorter to write.
+
+    Args:
+        s_type (str): The type of data being stored.
+        s_size (int): The size of the storage object.
+
+    Returns:
+
+    """
+    # Create Storage
+    storageObj = lx.object.storage(s_type, s_size)
+
+    return storageObj
+
+
 def check_tags(modo_item):
     if not modo_item.hasTag("DESC"):
-        tagID = lxID4("DESC")
-        tag = StringTag(modo_item)
+        tagID = lxu.lxID4("DESC")
+        tag = lx.object.StringTag(modo_item)
         tag.Set(tagID, "")
     if not modo_item.hasTag("ERRO"):
-        tagErrorID = lxID4("ERRO")
-        tagError = StringTag(modo_item)
+        tagErrorID = lxu.lxID4("ERRO")
+        tagError = lx.object.StringTag(modo_item)
         tagError.Set(tagErrorID, str(0))

@@ -200,16 +200,17 @@ class pyChanModModifier(lxifc.Modifier):
             tag = lx.object.StringTag(self.MOD_Item)
             tag.Set(tagID, '')
         if not self.MOD_Item.hasTag('ERRO'):
-            tagErroID = lxu.lxID4('ERRO')
-            tagErro = lx.object.StringTag(self.MOD_Item)
-            tagErro.Set(tagErroID, str(0))
+            tagErrorID = lxu.lxID4('ERRO')
+            tagError = lx.object.StringTag(self.MOD_Item)
+            tagError.Set(tagErrorID, str(0))
         if not self.MOD_Item.hasTag('UOUT'):
             tagOutID = lxu.lxID4('UOUT')
             tagOut = lx.object.StringTag(self.MOD_Item)
             tagOut.Set(tagOutID, '')
         else:
             self.userOuts = self.MOD_Item.readTag('UOUT').split(',')
-            # self.meta.OutputList = self.userOuts
+            # Clear the meta output list
+            self.meta.OutputList = []
             for userOut in self.userOuts:
                 if userOut not in self.meta.OutputList:
                     self.meta.OutputList.append(userOut)
@@ -222,7 +223,8 @@ class pyChanModModifier(lxifc.Modifier):
             tagIn.Set(tagInID, '')
         else:
             self.userIns = self.MOD_Item.readTag('UINP').split(',')
-            # self.meta.InputList = self.userIns
+            # Clear the meta input class
+            self.meta.InputList = []
             for userIn in self.userIns:
                 if userIn not in self.meta.InputList:
                     self.meta.InputList.append(userIn)
@@ -235,14 +237,9 @@ class pyChanModModifier(lxifc.Modifier):
         meshIndexAppend = self.meshIndexList.append
 
         # User Values
-        # self._output_index		= self._eval.AddChannelName(self.item, iATTR_OUT,	lx.symbol.fECHAN_WRITE)
         self._enableOp_index = self._eval.AddChannelName(self.item, iATTR_EXEC,
                                                          lx.symbol.fECHAN_READ)
         self.meta.OutputList.append(iATTR_OUT)
-        # self._userOutputR_index	= self._eval.AddChannelName(self.item, iATTR_OUTLIST,	lx.symbol.fECHAN_READ)
-        # self.meta.OutputList = self._attr.GetString(self._userOutputR_index)
-
-        # self._userOutputW_index	= self._eval.AddChannelName(self.item, iATTR_OUTLIST,	lx.symbol.fECHAN_WRITE)
 
         # Schematic mesh inputs
         self.meshGraphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM_MESH_GRAPH))
@@ -275,13 +272,13 @@ class pyChanModModifier(lxifc.Modifier):
                         [self._eval.AddChannelName(self.item, chanName, lx.symbol.fECHAN_WRITE),
                          chanSymbol, chanName, chanStorage, chanType, True])
                     # Add to channel list
-                    self.meta.ChannelList.append([chanName, 'Out'])
+                    self.meta.ChannelList.append([chanName, "Out"])
                 else:
                     self.uCahnInAppend(
                         [self._eval.AddChannelName(self.item, chanName, lx.symbol.fECHAN_READ),
                          chanSymbol, chanName, chanStorage, chanType, False])
                     # Add to channel list
-                    self.meta.ChannelList.append([chanName, 'In'])
+                    self.meta.ChannelList.append([chanName, "In"])
 
             self.meta.PopList = self.meta.ChannelList[:]
 
@@ -311,8 +308,8 @@ class pyChanModModifier(lxifc.Modifier):
     def mod_Evaluate(self):
         # Evaluate Graphs
         self.mod_EvalGraphs()
-        self.logSystem.out('Evaluating')
-        execPython = ''
+        self.logSystem.out("Evaluating")
+        execPython = ""
 
         # Set Local Variables
         setOutput = self.setOutput
@@ -328,12 +325,12 @@ class pyChanModModifier(lxifc.Modifier):
         remap = self.remap
 
         # Get the python code
-        if not MOD_Item.hasTag('DESC'):  # Tag: CODE
-            tagID = lxu.lxID4('DESC')
+        if not MOD_Item.hasTag("DESC"):
+            tagID = lxu.lxID4("DESC")
             tag = lx.object.StringTag(MOD_Item)
-            tag.Set(tagID, '')
+            tag.Set(tagID, "")
         else:
-            execPython = MOD_Item.readTag('DESC')
+            execPython = MOD_Item.readTag("DESC")
 
         # Get Value
         isEnabled = self._attr.GetInt(self._enableOp_index)
@@ -354,7 +351,7 @@ class pyChanModModifier(lxifc.Modifier):
 
                     try:
                         ErrLine = False
-                        tracebackLine = ''
+                        tracebackLine = ""
                         tracebackInt = 0
                         tracebackText = traceback.format_exc()
                         tracebackMsg = []
@@ -435,8 +432,6 @@ class pyChanModModifier(lxifc.Modifier):
             if valueType in self.strList:
                 self._attr.setString(chan_idx, str(value))
 
-    # self._attr.SetFlt(output, value)
-
     def DisableAfterExecute(self):
         pass
 
@@ -448,7 +443,7 @@ class pyChanModModifier(lxifc.Modifier):
 
         # Schematic mesh inputs
         for meshGraphIndex in self.meshIndexList:
-            # get mesh objject
+            # get mesh object
             mesh_filter = lx.object.MeshFilter(self._attr.Value(meshGraphIndex, 0))
             # cast into mesh and add to list
             meshListAppend(lx.object.Mesh(mesh_filter.Generate()))
