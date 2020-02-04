@@ -660,7 +660,7 @@ class pyMopModifier(lxifc.Modifier):
         from. The server will be calling this class and passing in the item and its evaluation item.
     """
 
-    def __init__(self, item, eval):
+    def __init__(self, item, item_eval):
         """ Here is where we prep the Attributes and Evaluation object with the channels and their
             indices.
 
@@ -668,8 +668,8 @@ class pyMopModifier(lxifc.Modifier):
             item (lx.object.Unknown): The Item to the package is getting attached to
             eval (lx.object.Unknown): The Evaluation object that also contains the attributes
         """
-        self._attr = lx.object.Attributes(eval)
-        self._eval = lx.object.Evaluation(eval)
+        self._attr = lx.object.Attributes(item_eval)
+        self._eval = lx.object.Evaluation(item_eval)
         self._add = self._eval.AddChannelName
         self._ptclSrv = lx.service.Particle()
         self._item = item
