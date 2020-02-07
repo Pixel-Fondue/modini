@@ -179,96 +179,118 @@ class pyMopVisitor(lxifc.Visitor):
 
 
 class ParticleSoup(lxifc.TriangleSoup):
-    # Triangle Soup objects let you implement a custom "Sample"
-    # method which you can use to read attributes from a surface.
-
+    """ A Triangle Soup object lets you sample attributes of verts and triangles on surfaces.
+    """
     def __init__(self):
-        # In the constructor we need to allocate a vertex description
-        # object, which allows us to ask a surface about specific features.
-        # We add the features we want (ID and position, here) and store
-        # the vDesc as a member variable for our object.
-
+        """ We need to first initialize a Tableau service to get the TableauVertex object. This
+            will allow us to read the attributes of each vertex from the tableau. To do this, we
+            need to add the features we are interested in to the TableauVertex object.
+        """
+        # Initialize the Tableau service
         self.tab_srv = lx.service.Tableau()
+        # Get the TableauVertex object
         self.vDesc = self.tab_srv.AllocVertex()
-        self.offset = 0
-        self.i_ID = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_ID)
-        self.i_POS = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_POS)
-        self.i_XFRM = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES,
-                                            lx.symbol.sTBLX_PARTICLE_XFRM)
-        self.i_ITEM = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES,
-                                            lx.symbol.sTBLX_PARTICLE_ITEM)
-        self.i_AGE = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_AGE)
+        # Add features we are interested in and store their id
+        self.pID = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_ID)
+        self.pPos = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_POS)
+        self.pXfrm = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_XFRM)
+        self.pItem = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_ITEM)
+        self.pAge = self.vDesc.AddFeature(lx.symbol.iTBLX_PARTICLES, lx.symbol.sTBLX_PARTICLE_AGE)
+        # Initialize other variables
         self.particles = []
-        self.hasID = False
-        self.hasPOS = False
-        self.hasXFRM = False
-        self.hasITEM = False
-        self.hasAGE = False
+        self.has_id = False
+        self.has_pos = False
+        self.has_xfrm = False
+        self.has_item = False
+        self.has_age = False
+        # Initialize our offset value. We will use this offset to read the data in the Tableau.
+        self.offset = 0
 
     def Sample(self, tab_surface):
-        # This is not inherited, but always uniquely made by the plugin author. We need to take a
-        # TableauSurface object, find out if it has the features we're interested in, and then
-        # give it our Vertex Description object. Finally we call its "Sample" function with the
-        # bounding box, scale, and this triangle soup object (self).
+        """ Added method to handle calling the Sample method outside of this class. When we have a
+            connected schematic item we will need to sample the surface os a tableau. Before we can
+            sample the surface we must first check to see if any of the requested features are in
+            the surface.
 
-        # Figure out what features this particle source has
-        for i in range(tab_surface.FeatureCount(lx.symbol.iTBLX_PARTICLES)):
-            feature = tab_surface.FeatureByIndex(lx.symbol.iTBLX_PARTICLES, i)
+        Args:
+            tab_surface (lx.object.TableauSurface):
+
+        Returns:
+            None
+        """
+        # Iterate over each added feature and check to see if the incoming surface contains any
+        # of the requested features.
+        for feature_idx in (self.pID, self.pPos, self.pXfrm, self.pItem, self.pAge):
+            feature = tab_surface.FeatureByIndex(lx.symbol.iTBLX_PARTICLES, feature_idx)
             if feature == lx.symbol.sTBLX_PARTICLE_ID:
-                self.hasID = True
+                self.has_id = True
             elif feature == lx.symbol.sTBLX_PARTICLE_POS:
-                self.hasPOS = True
+                self.has_pos = True
             elif feature == lx.symbol.sTBLX_PARTICLE_XFRM:
-                self.hasXFRM = True
+                self.has_xfrm = True
             elif feature == lx.symbol.sTBLX_PARTICLE_ITEM:
-                self.hasITEM = True
+                self.has_item = True
             elif feature == lx.symbol.sTBLX_PARTICLE_AGE:
-                self.hasAGE = True
+                self.has_age = True
 
-        # Sample this guy
+        # Sample the incoming surface using the TableauVertex object.
         tab_surface.SetVertex(self.vDesc)
 
-        # Plugins might not implement a "Bounds" object, so we just pass
-        # a really big bounding box (two tuples of min and max) in.
-        tab_surface.Sample(((-999.0, -999.0, -999.0), (999.0, 999.0, 999.0)), 1.0, self)
+        # Sample the surface: (Bounds to search in, scale, soup object)
+        tab_surface.Sample(tab_surface.Bound(), 1.0, self)
+
+        # It is possible custom plugins might not implement a Bounds, so we might need to pass in
+        # a really big bounding box.
+        # tab_surface.Sample(((-999.0, -999.0, -999.0), (999.0, 999.0, 999.0)), 1.0, self)
 
     def soup_Segment(self, seg_id, seg_type):
-        # Segment tells us what kind of thing the current segment of the surface is (points,
-        # lines, triangles) and we decided if we want to inspect it (through the Vertex/Polygon
-        # Methods) by returning True or False.
+        """ This is called before each segment is iterated over. We use this to skip over segment
+            types we are not interested in. For this case we are only interested in (Particles)
+            and so we return true if the segment type is POINT. The Soup object will them pass the
+            storage data for the segment to the soup_Vertex method.
 
-        if seg_type == lx.symbol.iTBLX_SEG_POINT:
-            return True
+        Args:
+            seg_id (int): The id of the current segment.
+            seg_type (symbol): Type of segment the current iteration is on.
 
-        return False
+        Returns:
+            (bool): If this segment is a point
+        """
+        return seg_type == lx.symbol.iTBLX_SEG_POINT
 
     def soup_Vertex(self, storage):
-        # Vertex gets called with a storage object containing the requested information about a
-        # point (or particle). We need to tell the storage object what type of data (float) it
-        # has and how big (4, 1 float for ID, 3 floats for position xyz) it is before we inspect
-        # its data. If the surface we're sampling has ID and position attributes, we read them
-        # into a dict and add that dict to a list of particles.
+        """ This gets called for every vertex in a segment. The incoming storage object is just a
+            large array with all of the requested data bundled together. To extract the data we need
+            to know how many individual values are in a feature and pull data. To do that we will
+            use an offset value that we increment for every value.
+
+        Args:
+            storage [Array]: List of data in the tableau segment.
+
+        Returns:
+            (bool): Successfully read data.
+        """
 
         storage.setType("f")
         storage.setSize(15)
         pDict = {}
         offset = 0
         if storage.size() > 0:
-            if self.hasID:
+            if self.has_id:
                 pDict["ID"] = storage[offset]
                 offset += 1
-            if self.hasPOS:
+            if self.has_pos:
                 pDict["POS"] = (storage[offset], storage[offset + 1], storage[offset + 2])
                 offset += 3
-            if self.hasXFRM:
-                pDict["XFRM"] = [storage[offset + 0], storage[offset + 3], storage[offset + 6],
+            if self.has_xfrm:
+                pDict["XFRM"] = (storage[offset + 0], storage[offset + 3], storage[offset + 6],
                                  storage[offset + 1], storage[offset + 4], storage[offset + 7],
-                                 storage[offset + 2], storage[offset + 5], storage[offset + 8]]
+                                 storage[offset + 2], storage[offset + 5], storage[offset + 8])
                 offset += 9
-            if self.hasITEM:
+            if self.has_item:
                 pDict["ITEM"] = storage[offset]
                 offset += 1
-            if self.hasAGE:
+            if self.has_age:
                 pDict["AGE"] = storage[offset]
                 offset += 1
 
@@ -276,9 +298,8 @@ class ParticleSoup(lxifc.TriangleSoup):
         return True
 
     def soup_Polygon(self, v0, v1, v2):
-        """ Method that iterates over each triangle in the TriangleSoup. This iteration happens
-            after the soup_Vertex iteration. Since we just want particles we will just return true
-            for each triangle.
+        """ This gets called for every triangle in a segment. Since we are only interesten in points
+            for now. We just pass True
 
         Args:
             v0 (int): Index of vert 0.
@@ -288,7 +309,6 @@ class ParticleSoup(lxifc.TriangleSoup):
         Returns:
             (bool): Success or Fail
         """
-
         return True
 
 
@@ -431,22 +451,45 @@ class SchematicCurveInputs(lxifc.SchematicConnection):
 
 
 class SchematicFalloffInputs(lxifc.SchematicConnection):
+    """ The SchematicConnection class is what we use to add item relationships to the schematic. By
+        default, these inputs allow any item to be connected. This method allows us to check what
+        we are trying to connect to the input and choose True or False for adding the link. If we
+        return True, the link will show up as green. If we return False, the link will turn red.
+    """
     def __init__(self):
+        """ Handle any initialization here. For now, just initialize the scene service that will be
+            used to determine item types.
+        """
         self.scn_svc = lx.service.Scene()
 
     def schm_ItemFlags(self, item):
+        """ The flags that get attached to the item to determine how the connection looks.
+            Connection types: lx.symbol.fSCON_*
 
+        Args:
+            item (lx.object.Unknown): The COM object of the item trying to connect to this input.
+
+        Returns:
+            (int): Connection type.
+        """
         item = lx.object.Item(item)
 
         if item.Type() == self.scn_svc.ItemTypeLookup(SERVER_NAME):
-            # return lx.symbol.fSCON_SINGLE
             return lx.symbol.fSCON_ORDERED
-
         else:
             return 0
 
     def schm_AllowConnect(self, item_from, item_to):
+        """ We have to option to determine whether or not to allow a connection. For this input we
+            want to make sure that the item connection to the node is a falloff item
 
+        Args:
+            item_from (lx.object.Unknown): The COM object of the item trying to connect to this input.
+            item_to (lx.object.Unknown): The COM object of the item this input is attached to.
+
+        Returns:
+            (boolean): True will allow connection False will show red
+        """
         falloff_type = self.scn_svc.ItemTypeLookup(lx.symbol.sITYPE_FALLOFF)
         item_from = lx.object.Item(item_from)
 
@@ -457,22 +500,48 @@ class SchematicFalloffInputs(lxifc.SchematicConnection):
         return False
 
     def schm_GraphName(self):
+        """ The name of the internal graph """
         return SCHEM_FALL_GRAPH
 
 
 class SchematicParticleInputs(lxifc.SchematicConnection):
-
+    """ The SchematicConnection class is what we use to add item relationships to the schematic. By
+        default, these inputs allow any item to be connected. This method allows us to check what
+        we are trying to connect to the input and choose True or False for adding the link. If we
+        return True, the link will show up as green. If we return False, the link will turn red.
+    """
     def __init__(self):
+        """ Handle any initialization here. For now, just initialize the scene service that will be
+            used to determine item types.
+        """
         self.scn_svc = lx.service.Scene()
 
     def schm_ItemFlags(self, item):
+        """ The flags that get attached to the item to determine how the connection looks.
+            Connection types: lx.symbol.fSCON_*
+
+        Args:
+            item (lx.object.Unknown): The COM object of the item trying to connect to this input.
+
+        Returns:
+            (int): Connection type.
+        """
         item = lx.object.Item(item)
         if item.Type() == self.scn_svc.ItemTypeLookup(SERVER_NAME):
             return lx.symbol.fSCON_ORDERED
         return 0
 
     def schm_AllowConnect(self, item_from, item_to):
+        """ We have to option to determine whether or not to allow a connection. For this input we
+            want to make sure that the item connection to the node contains a particle item.
 
+        Args:
+            item_from (lx.object.Unknown): The COM object of the item trying to connect to this input.
+            item_to (lx.object.Unknown): The COM object of the item this input is attached to.
+
+        Returns:
+            (boolean): True will allow connection False will show red
+        """
         # create particle item
         particleItem = lx.object.ParticleItem()
         # test if item can be set
@@ -481,6 +550,7 @@ class SchematicParticleInputs(lxifc.SchematicConnection):
         return False
 
     def schm_GraphName(self):
+        """ The name of the internal graph """
         return SCHEM_PTCL_GRAPH
 
 
@@ -609,16 +679,23 @@ class pyMeshOperation(lxifc.MeshOperation, lxu.attributes.DynamicAttributes):
             # if executable is enabled place code here and execute
             if executable and self.OkEval:
                 try:
+                    # PyMop Secret Sauce. We just evaluate the code that was written in the
+                    # pyMop Editor.
                     exec execPython
 
+                    # Be default we just update the mesh. Users may need to update other aspects in
+                    # their own code.
                     meshObj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
-                    # meshObj.SetMeshEdits(lx.symbol.f_MESHEDIT_MAP_UV)
-                    # meshObj.SetMeshEdits(lx.symbol.f_MESHEDIT_POL_TAGS)
+
+                    # If execution was successful, clear the error line.
                     self.set_line(MOP_Item.name, 0)
 
                 except Exception as e:
+                    # If we rin into an error we need to alert the user and show the error in the
+                    # pyMop Editor.
                     lx.out(traceback.format_exc())
                     try:
+                        # Try to parse the error and set the error line.
                         ErrLine = False
                         tracebackLine = ""
                         tracebackInt = 0
@@ -666,7 +743,7 @@ class pyMopModifier(lxifc.Modifier):
 
         Args:
             item (lx.object.Unknown): The Item to the package is getting attached to
-            eval (lx.object.Unknown): The Evaluation object that also contains the attributes
+            item_eval (lx.object.Unknown): The Evaluation object that also contains the attributes
         """
         self._attr = lx.object.Attributes(item_eval)
         self._eval = lx.object.Evaluation(item_eval)
@@ -907,6 +984,10 @@ class pyMopServer(lxifc.EvalModifier):
         scn_svc = lx.service.Scene()
         # Get the item type of the meshOp
         self.itemType = scn_svc.ItemTypeLookup(SERVER_NAME)
+        # setup initial values
+        self.scene = None
+        self.index = 0
+        self.count = 0
 
     def eval_Reset(self, scene):
         """ Set the scene this modifier belongs to and reset the count for the Next() method.
