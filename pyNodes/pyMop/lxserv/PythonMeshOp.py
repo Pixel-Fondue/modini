@@ -5,11 +5,11 @@ import lxu.attributes
 from modo import constants as c
 from modo import Vector3
 import traceback
-import CustomClasses
 from pyMop_helpers import (get_identity, make_transform, matrix_to_list, list_to_mat, check_tags,
-                           remap, lerpf, quat_slerp, invert_xform, storage_object, set_storage)
-
-# from CustomClasses import*
+                           remap, lerpf, quat_slerp, invert_xform, storage_object, set_storage,
+                           set_line)
+# Load in Custom Classes
+from pyMopCustomClasses import *
 
 SERVER_NAME = "modini.pyMeshOp"
 VALUE_NAME = "myStringValue"
@@ -29,21 +29,12 @@ iIO_BYTE_READ = 1024
 READ = lx.symbol.fECHAN_READ
 WRITE = lx.symbol.fECHAN_WRITE
 
-# Load in Custom Classes
-try:
-    CCFile = CustomClasses.__file__[:-1]
-    with open(CCFile, "r") as CC:
-        CCData = CC.read()
-    # Execute code from Class in this file
-    exec CCData
-except Exception as e:
-    print e.message, e.args
-
 
 class pyMopPointVisitor(lxifc.Visitor):
     """ Visitor object that is set up for iterating over an lx.object.Point object. For each point
         in the item or selection, vis_Evaluate() gets called.
     """
+
     def __init__(self, point, init_extra=None, eval_extra=None):
         """ Prepare the visitor prior to iteration.
 
@@ -81,6 +72,7 @@ class pyMopPolyVisitor(lxifc.Visitor):
     """ Visitor object that is set up for iterating over an lx.object.Polygon object. For each poly
         in the item or selection, vis_Evaluate() gets called.
     """
+
     def __init__(self, poly, init_extra=None, eval_extra=None):
         """ Prepare the visitor prior to iteration.
 
@@ -118,6 +110,7 @@ class pyMopMapVisitor(lxifc.Visitor):
     """ Visitor object that is set up for iterating over an lx.object.MeshMap object. For each map
         on the item, vis_Evaluate() gets called.
     """
+
     def __init__(self, map_item, init_extra=None, eval_extra=None):
         """ Prepare the visitor prior to iteration.
 
@@ -181,6 +174,7 @@ class pyMopVisitor(lxifc.Visitor):
 class ParticleSoup(lxifc.TriangleSoup):
     """ A Triangle Soup object lets you sample attributes of verts and triangles on surfaces.
     """
+
     def __init__(self):
         """ We need to first initialize a Tableau service to get the TableauVertex object. This
             will allow us to read the attributes of each vertex from the tableau. To do this, we
@@ -298,7 +292,7 @@ class ParticleSoup(lxifc.TriangleSoup):
         return True
 
     def soup_Polygon(self, v0, v1, v2):
-        """ This gets called for every triangle in a segment. Since we are only interesten in points
+        """ This gets called for every triangle in a segment. Since we are only interested in points
             for now. We just pass True
 
         Args:
@@ -312,7 +306,7 @@ class ParticleSoup(lxifc.TriangleSoup):
         return True
 
 
-class Instance(lxifc.PackageInstance):
+class pyMop_Instance(lxifc.PackageInstance):
     """ When creating any type of modifier, it is important to create an instance class to allow
         for multiple attachments of this modifier to objects in the scene. The way MODO works is
         that each modifier is a single item per scene. When you ar adding an modifier to an object
@@ -329,6 +323,7 @@ class SchematicMeshInputs(lxifc.SchematicConnection):
         we are trying to connect to the input and choose True or False for adding the link. If we
         return True, the link will show up as green. If we return False, the link will turn red.
     """
+
     def __init__(self):
         """ Handle any initialization here. For now, just initialize the scene service that will be
             used to determine item types.
@@ -390,6 +385,7 @@ class SchematicCurveInputs(lxifc.SchematicConnection):
         we are trying to connect to the input and choose True or False for adding the link. If we
         return True, the link will show up as green. If we return False, the link will turn red.
     """
+
     def __init__(self):
         """ Handle any initialization here. For now, just initialize the scene service that will be
             used to determine item types.
@@ -456,6 +452,7 @@ class SchematicFalloffInputs(lxifc.SchematicConnection):
         we are trying to connect to the input and choose True or False for adding the link. If we
         return True, the link will show up as green. If we return False, the link will turn red.
     """
+
     def __init__(self):
         """ Handle any initialization here. For now, just initialize the scene service that will be
             used to determine item types.
@@ -510,6 +507,7 @@ class SchematicParticleInputs(lxifc.SchematicConnection):
         we are trying to connect to the input and choose True or False for adding the link. If we
         return True, the link will show up as green. If we return False, the link will turn red.
     """
+
     def __init__(self):
         """ Handle any initialization here. For now, just initialize the scene service that will be
             used to determine item types.
@@ -554,10 +552,11 @@ class SchematicParticleInputs(lxifc.SchematicConnection):
         return SCHEM_PTCL_GRAPH
 
 
-class Package(lxifc.Package, lxifc.ChannelUI):
+class pyMop_Package(lxifc.Package, lxifc.ChannelUI):
     """ The package is what gets attached to a the mesh as the mesh operator. This is what the
         user interacts with and where we add the channels.
     """
+
     def pkg_SetupChannels(self, add_chan):
         """ Here we add channels using the lx.object.AddChannel object.
 
@@ -590,59 +589,48 @@ class Package(lxifc.Package, lxifc.ChannelUI):
         Returns:
             this.Instance(): An instance of this package.
         """
-        return Instance()
+        return pyMop_Instance()
 
 
-class pyMeshOperation(lxifc.MeshOperation, lxu.attributes.DynamicAttributes):
+class pyMeshOperation(lxifc.MeshOperation):
     """ The MeshOperation is where the magic happens. We have worked hard to get here. """
 
     def __init__(self):
-        lxu.attributes.DynamicAttributes.__init__(self)
 
         self._pythonCode = ""
-        self.OkEval = True
+        self.eval_ok = True
         self.input_mesh_matrix = None
 
-    def userVectorChannels(self, chanName, type='XYZ'):
+    def userVectorChannels(self, chan_name, chan_type='XYZ'):
         """ Method to return the values of a vector type object. Since a vector is really three
             channels that are wrapped in one, you can't just get the value outright.
 
         Args:
-            chanName (str): The name of the wrapper channel
-            type (str): The appendage values. ex. chanName.X where X is the appendage.
+            chan_name (str): The name of the wrapper channel
+            chan_type (str): The appendage values. ex. chanName.X where X is the appendage.
 
         Returns:
             (modo.Vector3): The value of each channel wrapped in a vector object.
         """
-        if len(type) == 3:
-            return Vector3(self.channelDict[chanName + "." + type[0]],
-                           self.channelDict[chanName + "." + type[1]],
-                           self.channelDict[chanName + "." + type[2]])
+        if len(chan_type) == 3:
+            return Vector3(self.channelDict[".".join((chan_name, chan_type[0]))],
+                           self.channelDict[".".join((chan_name, chan_type[1]))],
+                           self.channelDict[".".join((chan_name, chan_type[2]))])
         else:
             chanList = []
             chanAppend = chanList.append
-            for char in type:
-                chanAppend(self.channelDict[chanName + "." + char])
+            for char in chan_type:
+                chanAppend(self.channelDict[".".join((chan_name, char))])
             return chanList
 
-    @staticmethod
-    def set_line(item_name, line):
-        """ Method to set up the set line command
-
-        Args:
-            item_name (str): The ident of the current node.
-            line (str): The line number to set the error.
-        """
-        lx.command("PythonMeshOpEditor.SetLine", meshOpID=item_name, lineID=str(line))
-
-    def mop_Evaluate(self, mesh, type, mode):
+    def mop_Evaluate(self, mesh, sel_type, sel_mode):
         """ Here is where we evaluate and edit the incoming mesh.
 
         Args:
             mesh (COM): The incoming mesh data
-            type (lxu.lxID4): selection tag lx.symbol.iSEL_POLYGON
+            sel_type (lxu.lxID4): selection tag lx.symbol.iSEL_POLYGON
                               lxu.utils.decodeID4(tag_type) = "VRTX"
-            mode (int): Mark mode for dealing with selections. lx.symbol.iMARK_ANY
+            sel_mode (int): Mark mode for dealing with selections. lx.symbol.iMARK_ANY
         """
         meshObj = lx.object.Mesh(mesh)
 
@@ -651,10 +639,11 @@ class pyMeshOperation(lxifc.MeshOperation, lxu.attributes.DynamicAttributes):
         # Get meshOp Item
         MOP_Ident = lx.object.Item(self._item).Ident()
         MOP_Item = modo.Item(MOP_Ident)
-        # Get the core code
+
+        # Get the core code. The pyMop editor will write out the code to the DESC tag of the node.
         execPython = MOP_Item.readTag("DESC")
 
-        # Create Pre Definitions
+        # Rename accessors to make working in the editor clean.
         polyObj = lx.object.Polygon(meshObj.PolygonAccessor())
         pointObj = lx.object.Point(meshObj.PointAccessor())
         mapObj = lx.object.MeshMap(meshObj.MeshMapAccessor())
@@ -675,52 +664,50 @@ class pyMeshOperation(lxifc.MeshOperation, lxu.attributes.DynamicAttributes):
         userVectorChannels = self.userVectorChannels
         Time = self._Time
 
-        if len(execPython) > 0:
-            # if executable is enabled place code here and execute
-            if executable and self.OkEval:
+        # If there is any code available and evaluation is ok, lets do it!
+        if len(execPython) > 0 and self.eval_ok and executable:
+            try:
+                # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
+                exec execPython
+
+                # By default we just update the mesh. Users may need to update other aspects in
+                # their own code.
+                meshObj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
+
+                # If execution was successful, clear the error line.
+                set_line(MOP_Item.name, 0)
+
+            except Exception as e:
+                # If we run into an error we need to alert the user and show the error in the
+                # pyMop Editor.
+                lx.out(traceback.format_exc())
                 try:
-                    # PyMop Secret Sauce. We just evaluate the code that was written in the
-                    # pyMop Editor.
-                    exec execPython
+                    # Try to parse the error and set the error line.
+                    ErrLine = False
+                    tracebackLine = ""
+                    tracebackInt = 0
+                    tracebackText = traceback.format_exc()
+                    tracebackMsg = []
 
-                    # Be default we just update the mesh. Users may need to update other aspects in
-                    # their own code.
-                    meshObj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
+                    for line in tracebackText.split("\n"):
+                        if not ErrLine:
+                            if "File \"<string>\", line" in line:
+                                tracebackLine = line.split(", ")[1]
+                                tracebackInt = int(tracebackLine.split(" ")[1])
+                                ErrLine = True
+                        else:
+                            tracebackMsg.append(line)
 
-                    # If execution was successful, clear the error line.
-                    self.set_line(MOP_Item.name, 0)
+                    lx.out("Error in " + tracebackLine + " on item: " + MOP_Item.name)
+                    lx.out("\n".join(tracebackMsg))
 
-                except Exception as e:
-                    # If we rin into an error we need to alert the user and show the error in the
-                    # pyMop Editor.
+                    # prep Error tag
+                    set_line(MOP_Item.name, tracebackInt)
+                except:
                     lx.out(traceback.format_exc())
-                    try:
-                        # Try to parse the error and set the error line.
-                        ErrLine = False
-                        tracebackLine = ""
-                        tracebackInt = 0
-                        tracebackText = traceback.format_exc()
-                        tracebackMsg = []
 
-                        for line in tracebackText.split("\n"):
-                            if not ErrLine:
-                                if "File \"<string>\", line" in line:
-                                    tracebackLine = line.split(", ")[1]
-                                    tracebackInt = int(tracebackLine.split(" ")[1])
-                                    ErrLine = True
-                            else:
-                                tracebackMsg.append(line)
-
-                        lx.out("Error in " + tracebackLine + " on item: " + MOP_Item.name)
-                        lx.out("\n".join(tracebackMsg))
-
-                        # prep Error tag
-                        self.set_line(MOP_Item.name, tracebackInt)
-                    except:
-                        lx.out(traceback.format_exc())
-
-            elif not self.OkEval:
-                lx.out("Something is horribly wrong...")
+        elif executable:
+            lx.out("PyMop:", MOP_Item.name, "has error skipping execution!")
 
     def mop_SetTransform(self, matrix):
         """ Method that MODO uses to return the matrix of the input geometry.
@@ -756,6 +743,7 @@ class pyMopModifier(lxifc.Modifier):
         # Convert item to modo item
         MOP_Ident = lx.object.Item(self._item).Ident()
         MOP_Item = modo.Item(MOP_Ident)
+
         # Make sure the item has the required tags
         check_tags(MOP_Item)
 
@@ -791,7 +779,7 @@ class pyMopModifier(lxifc.Modifier):
 
         # Schematic mesh inputs
         self.meshGraphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM_MESH_GRAPH))
-        for meshGraphID in xrange(self.meshGraphs.RevCount(item)):
+        for meshGraphID in range(self.meshGraphs.RevCount(item)):
             # get mesh graph
             meshGraph = self.meshGraphs.RevByIndex(item, meshGraphID)
             # add the meshGraphs index to a list
@@ -801,7 +789,7 @@ class pyMopModifier(lxifc.Modifier):
 
         # Schematic curve inputs
         self.curveGraphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM_CURV_GRAPH))
-        for curveGraphID in xrange(self.curveGraphs.RevCount(item)):
+        for curveGraphID in range(self.curveGraphs.RevCount(item)):
             # get curve graph
             crvGraph = self.curveGraphs.RevByIndex(item, curveGraphID)
             # add the curveGraphs index to a list
@@ -811,7 +799,7 @@ class pyMopModifier(lxifc.Modifier):
 
         # Schematic falloff inputs
         self.falloffGraphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM_FALL_GRAPH))
-        for falloffGraphID in xrange(self.falloffGraphs.RevCount(item)):
+        for falloffGraphID in range(self.falloffGraphs.RevCount(item)):
             # get curve graph
             fallGraph = self.falloffGraphs.RevByIndex(item, falloffGraphID)
             # add the curveGraphs index to a list
@@ -821,7 +809,7 @@ class pyMopModifier(lxifc.Modifier):
 
         # Schematic particle inputs
         self.ptclGraphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM_PTCL_GRAPH))
-        for ptclGraphID in xrange(self.ptclGraphs.RevCount(item)):
+        for ptclGraphID in range(self.ptclGraphs.RevCount(item)):
             # get particle item
             self.ptclGraph = self.ptclGraphs.RevByIndex(item, ptclGraphID)
             ParticleItem = lx.object.ParticleItem(self.ptclGraph)
@@ -836,9 +824,9 @@ class pyMopModifier(lxifc.Modifier):
         # User Channels
         bypassList = ["meshOpObj", "enable", "selectionType", "pythonCode", "pythonExecute",
                       "useWorldXfrm"]
-        # get the meshOp item and loop through all userChannels
+        # get the meshOp item and loop through all channels
         lx_object = lx.object.Item(item)
-        for chanID in xrange(lx_object.ChannelCount()):
+        for chanID in range(lx_object.ChannelCount()):
             chanSymbol = lx_object.ChannelEvalType(chanID)
             chanName = lx_object.ChannelName(chanID)
             chanType = lx_object.ChannelType(chanID)
@@ -849,7 +837,6 @@ class pyMopModifier(lxifc.Modifier):
 
             if chanName not in bypassList:
                 chan_index = self._add(item, chanName, READ)
-                # [index, symbol, name ]
                 u_chan_idx_app([chan_index, chanSymbol, chanName, chanStorage, chanType])
 
             # Increment channel count
@@ -1062,4 +1049,4 @@ lx.bless(pyMopServer, SERVER_NAME, tags)
 # When adding graphs to the node a package needs the list to be joined by a semicolon ";"
 tags = {lx.symbol.sPKG_SUPERTYPE: lx.symbol.sITYPE_MESHOP,
         lx.symbol.sPKG_GRAPHS: ";".join(graphList)}
-lx.bless(Package, SERVER_NAME, tags)
+lx.bless(pyMop_Package, SERVER_NAME, tags)

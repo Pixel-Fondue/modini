@@ -20,7 +20,7 @@ def dir_walk(path, count, sub=None):
     Args:
         path (str): The path to start walking up
         count (int): The times to walk up
-        sub (str): After walking join this string to the path
+        sub (list((str)): After walking join this string to the path
     Returns:
         path (str): The directory leveled up by count
     """
@@ -275,7 +275,7 @@ def set_storage(storage_obj, s_list, s_type=""):
 
     Args:
         storage_obj (lx.object.Storage()): The Storage object to set
-        s_list list(data): The array of items to set in the storage object.
+        s_list (list(data)): The array of items to set in the storage object.
         s_type (str): The type of storage to set the object to
 
     Returns:
@@ -298,7 +298,7 @@ def storage_object(s_type, s_size=1):
         s_size (int): The size of the storage object.
 
     Returns:
-
+        storageObj (lx.object.storage): The storage object
     """
     # Create Storage
     storageObj = lx.object.storage(s_type, s_size)
@@ -307,6 +307,14 @@ def storage_object(s_type, s_size=1):
 
 
 def check_tags(modo_item):
+    """ Method to make sure that the DESC and ERRO tags exist on the modo_item.
+
+    Args:
+        modo_item (modo.Item): THe item to check tags on.
+
+    Returns:
+        None
+    """
     if not modo_item.hasTag("DESC"):
         tagID = lxu.lxID4("DESC")
         tag = lx.object.StringTag(modo_item)
@@ -315,3 +323,13 @@ def check_tags(modo_item):
         tagErrorID = lxu.lxID4("ERRO")
         tagError = lx.object.StringTag(modo_item)
         tagError.Set(tagErrorID, str(0))
+
+
+def set_line(item_name, line):
+    """ Method to set up the set line command
+
+    Args:
+        item_name (str): The ident of the current node.
+        line (int): The line number to set the error.
+    """
+    lx.command("PythonMeshOpEditor.SetLine", meshOpID=item_name, lineID=str(line))
