@@ -1,44 +1,85 @@
 #!/usr/bin/env python
-import os
-import traceback, time, re, zipfile
-import modo, lx, lxifc, sys
-import lxu.select, lxu.command
+from zipfile import ZipFile, ZIP_DEFLATED
+import lx
+import modo
 from PySide import QtGui
 from PySide.QtCore import Qt
-from pyMop_helpers import dir_walk, check_tags
-from pyMopEditor import *
+from pymop import utils
+from editor import *
 
 PLATFORM = sys.platform
 SERVER_NAME = "PythonMeshOpEditor"
 
+# Store the PySide application for later
+lx.pyMop_QApp = QtGui.QApplication.instance()
+
 
 def GetMainWindow():
-    """ Hacky method to loop over all QT windows and pick the main window to set as a parent.
+    """ Hacky method to loop over all QT windows and pick the main window to set as a parent. We
+        Should only need to do this once since the main window will never change. In this case we
+        can store modo's main window and then call it later.
 
     Returns:
-        QMainWindow: MODO's core window
+        top (QMainWindow): MODO's core window
     """
+    # First check to see if we already stored the main window on the lx module and use that
+    # otherwise iterate over the windows and find the main window.
+    if hasattr(lx, "pyMop_ModoMain"):
+        return lx.pyMop_ModoMain
+
     # Get all widgets that do not have parents
-    tops = QtGui.QApplication.topLevelWidgets()
+    tops = lx.pyMop_QApp.topLevelWidgets()
 
     # Iterate over each top level widget and return the one that matches modo's main window title.
     for top in tops:
         # Double check to make sure there is no parent.
         if top.parentWidget() is None:
             # Get the windows title to compare against.
-            name = top.windowTitle()
-            if '- modo' in name.lower():
-                # High chance this is the main modo window so lets return it.
-                return top
+            if '- modo' in top.windowTitle().lower():
+                # High chance this is the main modo window so lets set the lx module and return it.
+                lx.pyMop_ModoMain = top
+                return lx.pyMop_ModoMain
 
 
-class pyModHelpGUI(QtGui.QMainWindow):
+def get_editor_window(name):
+    """Method to get the editor window by name.
+
+    Args:
+        name (str): The name of the window to get.
+
+    Returns:
+        (pyMopEditorGUI): The Editor window.
+    """
+    tops = PySide.QtGui.QApplication.topLevelWidgets()
+    for top in tops:
+        if top.windowTitle() == "PyMOp Editor: " + name:
+            child = top.children()[2]
+            childCnt = len(child.children())
+            if childCnt > 1:
+                return child.children()[1]
+            elif childCnt == 1:
+                return child.children()[0]
+
+
+def set_editor_error(name, line):
+    """Method to set the line error of the given editor.
+
+    Args:
+        name (str): Name of the editor to set.
+        line (int): Line number to set error on.
+    """
+    editor = get_editor_window(name)
+    editor._errorLine = int(line)
+    editor.highlightErrorLine()
+
+
+class pyMopHelpGUI(QtGui.QMainWindow):
     """ The help window that will open when the user selects Help>Syntax in the menubar of the
         editor window.
     """
 
     def __init__(self, parent=None):
-        super(pyModHelpGUI, self).__init__(parent)
+        super(pyMopHelpGUI, self).__init__(parent)
         self.helpText = ""
 
         EditorBase = QtGui.QWidget()
@@ -92,20 +133,28 @@ class pyModHelpGUI(QtGui.QMainWindow):
             None
         """
         pyMopFile = os.path.abspath(__file__)
-        helpFile = dir_walk(pyMopFile, 1, ("help", "help.txt"))
+        helpFile = utils.dir_walk(pyMopFile, 2, ("help", "help.txt"))
         with open(helpFile, 'r') as hlpFile:
             self.helpText = hlpFile.read()
 
 
-class pyModEditorGUI(QtGui.QMainWindow):
+class pyMopEditorGUI(QtGui.QMainWindow):
+    """ THe main window of the PyMop editor. """
 
     def __init__(self, mop_item, parent=None):
-        super(pyModEditorGUI, self).__init__(parent)
+        """ Initialization of the Main window.
+
+        Args:
+            mop_item (Modo.Item): The item who's script we are editing.
+            parent (QWidget): The parent window to make sure the window stays up front.
+        """
+        super(pyMopEditorGUI, self).__init__(parent)
         self.parent = parent
+
         # Get folders
         pyMopFile = os.path.abspath(__file__)
-        self.exampleFolder = dir_walk(pyMopFile, 1, "examples")
-        self.iconFolder = dir_walk(pyMopFile, 1, "icons")
+        self.exampleFolder = utils.dir_walk(pyMopFile, 2, "examples")
+        self.iconFolder = utils.dir_walk(pyMopFile, 2, "icons")
 
         # Initialize self attributes
         self.exampleList = None
@@ -125,27 +174,35 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.StyleLoad = "QPlainTextEdit{ border: 1px solid rgb(0,127,255) ;}"
         self.initText = """# python"""
         self.code = self.initText
-        self.MOP_Item = mop_item
+        self.MOP_Item = mop_item  # type: lxu.object.Item
 
         # Check to see if the tags exist on the node
-        check_tags(self.MOP_Item)
+        utils.check_tags(self.MOP_Item)
 
-        cmd = self.MOP_Item.readTag("DESC")
-        self.errorTagLine = int(self.MOP_Item.readTag("ERRO"))
+        # Get the command from the DESC tag
+        cmd = utils.get_tag(self.MOP_Item, "DESC")
+        # Get the line from the ERRO tag.
+        erro = utils.get_tag(self.MOP_Item, "ERRO")
+        # Set the error line of the editor from the ERRO tag
+        self.errorTagLine = int(erro)
 
-        self.init = 0
+        # We Want to color the UI based off of the test being changed, saved or the same as.
+        # This will tell us if the text is the same as when it was opened.
+        self.has_init_text = False
 
-        if cmd == "":
-            colorSheet = self.StyleLoad
-            self.init = True
-        else:  # :active
+        # If we got a command from the tag, lets set the text to the code and set the outline or the
+        # editor to be saved.
+        if cmd:
             self.code = cmd
             self.initText = cmd
             colorSheet = self.StyleSaved
-            self.init = False
+            self.has_init_text = False
+        else:
+            colorSheet = self.StyleLoad
+            self.has_init_text = True
 
         EditorBase = QtGui.QWidget()
-        self.setWindowTitle("PyMOp Editor: " + self.MOP_Item.name)
+        self.setWindowTitle("PyMOp Editor: " + self.MOP_Item.UniqueName())
         self.setCentralWidget(EditorBase)
         EditorLayout = QtGui.QVBoxLayout()
         EditorLayout.setContentsMargins(2, 0, 2, 2)
@@ -159,6 +216,8 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.TextEdit.setFocus(PySide.QtCore.Qt.OtherFocusReason)
         self.TextEdit.setWordWrapMode(QtGui.QTextOption.NoWrap)
         self.TextDocument = self.TextEdit.document()
+
+        # Set the code into the editor
         self.TextDocument.setPlainText(self.code)
         self.TextEdit._errorLine = self.errorTagLine
 
@@ -234,7 +293,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         Returns:
             None
         """
-        pyModHelpGUI(self.parent)
+        pyMopHelpGUI(self.parent)
 
     def changedText(self):
         """ Method to update the outline of the TextDocument to show if the document has been
@@ -243,14 +302,14 @@ class pyModEditorGUI(QtGui.QMainWindow):
         Returns:
             None
         """
-        if self.init:
+        if self.has_init_text:
             if self.TextDocument.toPlainText() == self.initText:
                 self.TextEdit.setStyleSheet(self.StyleLoad)
             else:
                 self.TextEdit.setStyleSheet(self.StyleModified)
         else:
             self.TextEdit.setStyleSheet(self.StyleSaved)
-            self.init = True
+            self.has_init_text = True
 
     def setLineWrap(self):
         """ Method to toggle Word wrap on the TextDocument.
@@ -342,7 +401,6 @@ class pyModEditorGUI(QtGui.QMainWindow):
                 lx.out(lpkPath)
                 if lpkPath:
                     # If the user has chosen an export path, lets generate the lpk
-
                     exFilesList = []
                     exFileApp = exFilesList.append
                     exFilePaths = []
@@ -365,15 +423,14 @@ class pyModEditorGUI(QtGui.QMainWindow):
 
                     # Since an lpk file is just a zip file containing all files and an index.xml
                     # file. We will write our files directly to a zip file.
-                    with zipfile.ZipFile(lpkPath, mode='w',
-                                         compression=zipfile.ZIP_DEFLATED) as lpk:
+                    with ZipFile(lpkPath, mode="w", compression=ZIP_DEFLATED) as lpk:
                         # Write out the index.xml file so that the lpk knows how to unpack
                         lpk.writestr("index.xml", indexData)
                         # Iterate over each file that was in the example directory and write it into
                         # the zip file.
-                        for index_id, exfile in enumerate(exFilePaths):
-                            lx.out("Adding: ", exfile)
-                            lpk.write(exfile, exFilesList[index_id])
+                        for index_id, ex_file in enumerate(exFilePaths):
+                            lx.out("Adding: ", ex_file)
+                            lpk.write(ex_file, exFilesList[index_id])
 
         else:
             # If the user has selected an example, ask where to save the .lpk file.
@@ -381,7 +438,6 @@ class pyModEditorGUI(QtGui.QMainWindow):
                                               ("Package", "Zip"), ("Package File", "Zip File"),
                                               ext=("lpk", "zip"))
             if lpkPath:
-
                 lpkFile = os.path.basename(lpkPath)
                 lpkName = os.path.splitext(lpkFile)[0]
                 lpkCode = lpkName + ".py"
@@ -395,8 +451,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
                     indexData = self.MakeIndex(lpkName, lpkCode, install_msg)
 
                     # Write Package
-                    with zipfile.ZipFile(lpkPath, mode='w',
-                                         compression=zipfile.ZIP_DEFLATED) as lpk:
+                    with ZipFile(lpkPath, mode='w', compression=ZIP_DEFLATED) as lpk:
                         lpk.writestr("index.xml", indexData)
                         lpk.writestr(lpkName + ".py", self.TextDocument.toPlainText())
 
@@ -410,8 +465,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
 
                     # Since an lpk file is just a zip file containing all files and an index.xml
                     # file. We will write our files directly to a zip file.
-                    with zipfile.ZipFile(lpkPath, mode="w",
-                                         compression=zipfile.ZIP_DEFLATED) as lpk:
+                    with ZipFile(lpkPath, mode="w", compression=ZIP_DEFLATED) as lpk:
                         # Write out the index.xml file so that the lpk knows how to unpack
                         lpk.writestr("index.xml", indexData)
                         # Write out the code into a .py file
@@ -448,7 +502,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
             if save_type == "code":
                 # Save Code
                 codeFile = os.path.join(exampleDir, (name + ".py"))
-                with open(codeFile, 'w') as exCode:
+                with open(codeFile, "w") as exCode:
                     exCode.write(code)
 
             elif save_type == "scene":
@@ -493,7 +547,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         Returns:
             None
         """
-        lx.command(SERVER_NAME + ".SetCode", meshOpID=self.MOP_Item.id,
+        lx.command(SERVER_NAME + ".SetCode", meshOpID=self.MOP_Item.Ident(),
                    pythonCode=note.toPlainText())
         # Set the outline of the editor to show the code is saved.
         self.TextEdit.setStyleSheet(self.StyleSaved)
@@ -533,7 +587,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         export_list = (action_pack_code, action_pack_scene, action_pack_example)
         save_list = (action_export_code, action_export_scene)
 
-        # File Add Actions
+        # File menu Add Actions. Silly for loop to add the menu items and their sub actions.
         for menuType, menuItem, other in (("A", action_save, ()),
                                           ("M", self.menu_file_export, export_list),
                                           ("M", self.menu_file_save, save_list),
@@ -545,6 +599,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
             if menuType == "A":
                 self.menu_file.addAction(menuItem)
 
+        # Set CTRL + S to trigger the save function.
         action_save.setShortcut(QtGui.QKeySequence(Qt.CTRL + Qt.Key_S))
 
         # Edit Menu
@@ -574,40 +629,40 @@ class pyModEditorGUI(QtGui.QMainWindow):
         # Examples Menu
         self.menuExample = QtGui.QMenu("Examples")
         # Loop though Examples and add to menu
-        for exName in self.exampleList:
+        for ex_name in self.exampleList:
             # Check Directory
-            exDirList = os.listdir(os.path.join(self.exampleFolder, exName))
+            exDirList = os.listdir(os.path.join(self.exampleFolder, ex_name))
             # Create Sub Menu
-            exMenu = QtGui.QMenu(exName)
+            ex_menu = QtGui.QMenu(ex_name)
+            ex_code = ex_name + "_Code"
+            ex_scene = ex_name + "_Scene"
+
             # check for code
-            for exFile in exDirList:
+            for ex_file in exDirList:
+                ex_file = os.path.join(ex_name, ex_file)
                 # Check if file is a .py or .txt
-                if exFile.lower().endswith((".py", ".txt")):
+                if ex_file.lower().endswith((".py", ".txt")):
                     # Build Code Actions
-                    menu_dict[exName + "_Code"] = QtGui.QAction("Replace Code: " + exFile,
-                                                                self.menu_bar, icon=pyMop_ico,
-                                                                checkable=False)
-                    menu_dict[exName + "_Code"].triggered.connect(
-                        lambda example=os.path.join(exName, exFile): self.loadExample(example,
-                                                                                      "code"))
-                    exMenu.addAction(menu_dict[exName + "_Code"])
-                elif exFile.lower().endswith(".lxo"):
+                    menu_dict[ex_code] = QtGui.QAction("Replace Code: " + ex_file, self.menu_bar,
+                                                       icon=pyMop_ico, checkable=False)
+                    menu_dict[ex_code].triggered.connect(lambda example=ex_file:
+                                                         self.loadExample(example, "code"))
+                    ex_menu.addAction(menu_dict[ex_code])
+                elif ex_file.lower().endswith(".lxo"):
                     # Build Code Actions
-                    menu_dict[exName + "_Scene"] = QtGui.QAction("Open Scene: " + exFile,
-                                                                 self.menu_bar, icon=MODO_ico,
-                                                                 checkable=False)
-                    menu_dict[exName + "_Scene"].triggered.connect(
-                        lambda example=os.path.join(exName, exFile): self.loadExample(example,
-                                                                                      "scene"))
-                    exMenu.addAction(menu_dict[exName + "_Scene"])
-                elif exFile.lower().endswith(".png"):
+                    menu_dict[ex_scene] = QtGui.QAction("Open Scene: " + ex_file,  self.menu_bar,
+                                                        icon=MODO_ico, checkable=False)
+                    menu_dict[ex_scene].triggered.connect( lambda example=ex_file:
+                                                           self.loadExample(example, "scene"))
+                    ex_menu.addAction(menu_dict[ex_scene])
+                elif ex_file.lower().endswith(".png"):
                     # add icon
-                    example_ico_Path = os.path.join(self.exampleFolder, exName, exFile)
+                    example_ico_Path = os.path.join(self.exampleFolder, ex_name, ex_file)
                     example_ico = QtGui.QIcon(example_ico_Path)
-                    exMenu.setIcon(example_ico)
+                    ex_menu.setIcon(example_ico)
                     # print example_ico_Path
 
-            self.menuExample.addMenu(exMenu)
+            self.menuExample.addMenu(ex_menu)
 
         # Help menu items
         self.menuHelp = QtGui.QMenu("Help")
@@ -632,145 +687,3 @@ class pyModEditorGUI(QtGui.QMainWindow):
         action_pack_code.triggered.connect(lambda: self.exportPackage("code"))
         action_pack_scene.triggered.connect(lambda: self.exportPackage("scene"))
         action_pack_example.triggered.connect(lambda: self.exportPackage("example"))
-
-
-class PyMopEditorCommand(lxu.command.BasicCommand):
-    """ Basic command that will open the editor window
-    """
-    def __init__(self):
-        lxu.command.BasicCommand.__init__(self)
-
-    def cm_Flags(self):
-        return lx.symbol.fCMD_QUIET
-
-    def basicEnable(self, msg):
-        return True
-
-    def basic_Execute(self, msg, flags):
-        # Get the active scene
-        scene = modo.Scene()
-        # Select the last selected item of pyMeshOp type
-        pyMop = scene.selectedByType("modini.pyMeshOp")[-1]
-        # Find modo's main window (Windows specific?)
-        modoMain = GetMainWindow()
-
-        # Check to see if windows already exists
-        tops = PySide.QtGui.QApplication.topLevelWidgets()
-        for top in tops:
-            # Find the correct window
-            if top.windowTitle() == "PyMOp Editor: " + pyMop.name:
-                # close window so that we can create a fresh one
-                top.close()
-
-        # Create a new editor
-        window = pyModEditorGUI(pyMop, modoMain)
-
-
-class ResetPyMopColors(lxu.command.BasicCommand):
-    """ Basic command that will set the editors colors back to default
-    """
-    def __init__(self):
-        lxu.command.BasicCommand.__init__(self)
-
-    def cm_Flags(self):
-        return lx.symbol.fCMD_MODEL | lx.symbol.fCMD_UNDO
-
-    def basicEnable(self, msg):
-        return True
-
-    def basic_Execute(self, msg, flags):
-        lx.command("user.value", name="pyMop.Keyword", value="0.5765 0.7804 0.3882")
-        lx.command("user.value", name="pyMop.operator", value="0.9098 0.8863 0.7176")
-        lx.command("user.value", name="pyMop.brace", value="0.9098 0.8863 0.7177")
-        lx.command("user.value", name="pyMop.def", value="0.4039 0.549 0.6941")
-        lx.command("user.value", name="pyMop.class", value="0.6275 0.5098 0.7412")
-        lx.command("user.value", name="pyMop.string", value="0.9255 0.4628 0.0")
-        lx.command("user.value", name="pyMop.string2", value="0.4 0.4549 0.4824")
-        lx.command("user.value", name="pyMop.comment", value="0.4 0.4549 0.4824")
-        lx.command("user.value", name="pyMop.self", value="0.4 0.851 0.9373")
-        lx.command("user.value", name="pyMop.predef", value="0.4 0.851 0.9373")
-        lx.command("user.value", name="pyMop.numbers", value="1.0 0.8039 0.1333")
-
-
-class SetPythonCode(lxu.command.BasicCommand):
-    """ Basic command that sets the error line on the given node
-    """
-    def __init__(self):
-        lxu.command.BasicCommand.__init__(self)
-
-        self.dyna_Add("meshOpID", lx.symbol.sTYPE_STRING)
-        self.dyna_Add("pythonCode", lx.symbol.sTYPE_STRING)
-
-    def cm_Flags(self):
-        return lx.symbol.fCMD_MODEL | lx.symbol.fCMD_UNDO
-
-    def basicEnable(self, msg):
-        return True
-
-    def basic_Execute(self, msg, flags):
-
-        if self.dyna_IsSet(0) and self.dyna_IsSet(1):
-            itemID = self.dyna_String(0, 0)
-            code = self.dyna_String(1, 0)
-
-            scene = modo.Scene()
-            item = modo.Item(itemID)
-
-            # Add the code to the DESC tag
-            tagID = lxu.lxID4("DESC")
-            tag = lx.object.StringTag(item)
-            tag.Set(tagID, code)
-
-            # update MeshOp
-            pyChannel = item.channel("pythonExecute")
-            if pyChannel.get() == 1:
-                pyChannel.set(False)
-                pyChannel.set(True)
-
-
-class SetErrorLine(lxu.command.BasicCommand):
-
-    def __init__(self):
-        lxu.command.BasicCommand.__init__(self)
-
-        self.dyna_Add("meshOpID", lx.symbol.sTYPE_STRING)
-        self.dyna_Add("lineID", lx.symbol.sTYPE_STRING)
-
-    def cd_Flags(self):
-        return lx.symbol.fCMD_QUIET
-
-    def basi_Enable(self, msg):
-        return True
-
-    def basic_Execute(self, msg, flags):
-
-        if self.dyna_IsSet(0) and self.dyna_IsSet(1):
-            itemID = self.dyna_String(0, 0)
-            line = self.dyna_String(1, 0)
-
-            item = modo.Item(itemID)
-            editor = None
-
-            tagErrorID = lxu.lxID4("ERRO")
-            tagError = lx.object.StringTag(item)
-            tagError.Set(tagErrorID, line)
-
-            itemName = modo.Item(itemID).name
-            tops = PySide.QtGui.QApplication.topLevelWidgets()
-            for top in tops:
-                if top.windowTitle() == "PyMOp Editor: " + itemName:
-                    child = top.children()[2]
-                    childCnt = len(child.children())
-                    if childCnt > 1:
-                        editor = child.children()[1]
-                    elif childCnt == 1:
-                        editor = child.children()[0]
-                    if childCnt >= 1:
-                        editor._errorLine = int(line)
-                        editor.highlightErrorLine()
-
-
-lx.bless(PyMopEditorCommand, SERVER_NAME)
-lx.bless(SetPythonCode, (SERVER_NAME + ".SetCode"))
-lx.bless(SetErrorLine, (SERVER_NAME + ".SetLine"))
-lx.bless(ResetPyMopColors, (SERVER_NAME + ".ResetColor"))

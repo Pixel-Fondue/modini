@@ -10,7 +10,16 @@ import modo
 from modo import Matrix3, Matrix4, Quaternion
 
 # Global services
-MESH_SERVICE = lx.service.Mesh()
+MESH_SRV = lx.service.Mesh()
+SCENE_SRV = lxu.service.Scene()
+SCENE_SEL = lxu.select.SceneSelection()
+ITEM_SEL = lxu.select.ItemSelection()
+PYMOP_TYPE = None
+MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
+IDENTITY = ((1.0, 0.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0, 0.0),
+            (0.0, 0.0, 1.0, 0.0),
+            (0.0, 0.0, 0.0, 1.0))
 
 
 # File Management
@@ -51,10 +60,10 @@ def make_transform(rot_matrix, position_vect):
         (modo.Matrix4): A Matrix4 transformation item.
     """
     # Load the matrix3 into the matrix4 list and add position
-    mat4 = [[rot_matrix[0][0], rot_matrix[0][1], rot_matrix[0][2], 0],
-            [rot_matrix[1][0], rot_matrix[1][1], rot_matrix[1][2], 0],
-            [rot_matrix[2][0], rot_matrix[2][1], rot_matrix[2][2], 0],
-            [position_vect[0], position_vect[1], position_vect[2], 0]]
+    mat4 = [[rot_matrix[0][0], rot_matrix[0][1], rot_matrix[0][2], 0.0],
+            [rot_matrix[1][0], rot_matrix[1][1], rot_matrix[1][2], 0.0],
+            [rot_matrix[2][0], rot_matrix[2][1], rot_matrix[2][2], 0.0],
+            [position_vect[0], position_vect[1], position_vect[2], 1.0]]
     # Cast list into matrix4
     return Matrix4(mat4)
 
@@ -264,7 +273,7 @@ def get_identity(lx_mesh):
         (list): List that contains the items Ident and the items Unique Name
     """
 
-    item = MESH_SERVICE.ItemFromMesh(lx_mesh)
+    item = MESH_SRV.ItemFromMesh(lx_mesh)
 
     return [item.Ident(), item.UniqueName()]
 
@@ -306,23 +315,24 @@ def storage_object(s_type, s_size=1):
     return storageObj
 
 
-def check_tags(modo_item):
+def check_tags(item):
     """ Method to make sure that the DESC and ERRO tags exist on the modo_item.
 
     Args:
-        modo_item (modo.Item): THe item to check tags on.
+        item (lxu.object.Item): THe item to check tags on.
 
     Returns:
         None
     """
-    if not modo_item.hasTag("DESC"):
-        tagID = lxu.lxID4("DESC")
-        tag = lx.object.StringTag(modo_item)
-        tag.Set(tagID, "")
-    if not modo_item.hasTag("ERRO"):
-        tagErrorID = lxu.lxID4("ERRO")
-        tagError = lx.object.StringTag(modo_item)
-        tagError.Set(tagErrorID, str(0))
+    # Get encoded tags
+    erro_tag = lxu.lxID4("ERRO")
+    desc_tag = lxu.lxID4("DESC")
+    if item.GetTag(desc_tag) is None:
+        tag = lx.object.StringTag(item)
+        tag.Set(desc_tag, "")
+    if item.GetTag(erro_tag) is None:
+        tagError = lx.object.StringTag(item)
+        tagError.Set(erro_tag, str(0))
 
 
 def set_line(item_name, line):
@@ -332,4 +342,136 @@ def set_line(item_name, line):
         item_name (str): The ident of the current node.
         line (int): The line number to set the error.
     """
-    lx.command("PythonMeshOpEditor.SetLine", meshOpID=item_name, lineID=str(line))
+    return None
+    
+    lx.command("PythonMeshOpEditor.SetLine", meshOpID=item_name, lineID=line)
+
+
+def set_tag(item, tag, value):
+    """
+
+    Args:
+        item:
+        tag:
+        value:
+
+    Returns:
+
+    """
+    if isinstance(item, str):
+        # If just a name was passed in, get the item.
+        item = get_scene_item(item)
+    if item:
+        tagID = lxu.lxID4(tag)
+        tag = lx.object.StringTag(item)
+        tag.Set(tagID, value)
+
+
+def get_tag(item, tag):
+    if isinstance(item, str):
+        # If just a name was passed in, get the item.
+        item = get_scene_item(item)
+    if item:
+        tagID = lxu.lxID4(tag)
+        tag = lx.object.StringTag(item)
+        return tag.Get(tagID)
+
+
+def get_mesh(item, write=False):
+    """ Method to get a readable mesh item from the given item
+
+    Args:
+        item (lxu.object.Item): THe item to read the mesh from.
+        write (bool): If we want a writable or readable mesh.
+
+    Returns:
+        (lxu.object.Mesh): The mesh that belongs to the item.
+    """
+    if item.TestType(MESH_TYPE):
+        # Get the ChannelRead object
+        chan_object = item.Context().Channels("setup", 0.0)
+        if write:
+            # Since we want to edit the mesh lets convert the ChannelRead to a ChannelWrite
+            chan_object = lx.object.ChannelWrite(chan_object)
+        # Get the index of the mesh channel so we can read/write from it
+        mesh_channel = item.ChannelLookup(lx.symbol.sICHAN_MESH_MESH)
+        # Get the value object from the channel, this will be an lx.object.Unknown
+        mesh_value = chan_object.ValueObj(item, mesh_channel)
+        # Since we have received an unknown we need to cast to a mesh type
+        return lxu.object.Mesh(mesh_value)
+
+
+def get_scene_item(name):
+    """Gets the item from the scene based off of the name.
+
+    Args:
+        name (str): The name or ident of the item.
+
+    Returns:
+        (lx.object.Item): The item if found.
+    """
+    scene = SCENE_SEL.current()
+    try:
+        return scene.ItemLookup(name)
+    except LookupError:
+        return None
+
+
+def get_selected_mop(last=True):
+    """Returns selected pymops.
+
+    Args:
+        last (bool): If true, only return the last selected item.
+
+    Returns:
+        (lxu.object.Item): The selected meshop.
+    """
+    items = []
+    for item in ITEM_SEL.current():
+        if item.Type() == PYMOP_TYPE:
+            items.append(item)
+    if items:
+        if last:
+            return items[-1]
+        else:
+            return items
+
+
+def get_channel(item, channel):
+    """
+
+    Args:
+        item (lxu.object.item):
+        channel (str): Name of the channel to read.
+
+    Returns:
+        (any): Value of the channel.
+    """
+    item.ReadEvaluated(0.0)
+    channel_index = item.ChannelLookup(channel)
+    return item.ChannelValue(channel_index)
+
+
+def set_channel(item, channel, value):
+    """
+
+    Args:
+        item (lxu.object.Item):
+        channel (str):
+        value (any):
+    """
+    if isinstance(value, str):
+        # Strings can only be set in setup mode.
+        action = lx.symbol.s_ACTIONLAYER_SETUP
+    else:
+        action = lx.symbol.s_ACTIONLAYER_EDIT
+    channel_read = item.Context().Channels(action, 0.0)
+    channel_write = lx.object.ChannelWrite(channel_read)
+    # Get the channel ID
+    channel_index = item.ChannelLookup(channel)
+    if isinstance(value, str):
+        channel_write.String(item, channel_index, value)
+    if isinstance(value, (int, long, bool)):
+        channel_write.Integer(item, channel_index, value)
+    if isinstance(value, float):
+        channel_write.Double(item, channel_index, value)
