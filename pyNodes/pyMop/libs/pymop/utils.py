@@ -46,7 +46,11 @@ def dir_walk(path, count, sub=None):
 
     # If we are adding a directory after the walk
     if sub:
-        path = os.path.join(path, sub)
+        if isinstance(sub, (tuple, list)):
+            for sub_dir in sub:
+                path = os.path.join(path, sub_dir)
+        else:
+            path = os.path.join(path, sub)
 
     return path
 

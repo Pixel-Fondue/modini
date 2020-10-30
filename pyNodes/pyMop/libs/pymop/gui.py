@@ -82,6 +82,9 @@ class pyMopHelpGUI(QtGui.QMainWindow):
 
         EditorBase = QtGui.QWidget()
         self.setWindowTitle("PyMOp Help")
+        if sys.platform == "darwin":
+            # Make the window stay on top (only needed on mac)
+            self.setWindowFlags(self.windowFlags() | Qt.Tool)
         self.setCentralWidget(EditorBase)
         EditorLayout = QtGui.QVBoxLayout()
         EditorLayout.setContentsMargins(4, 4, 4, 4)
@@ -301,7 +304,7 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         Returns:
             None
         """
-        pyMopHelpGUI(self.parent)
+        pyMopHelpGUI(self)
 
     def changedText(self):
         """ Method to update the outline of the TextDocument to show if the document has been
@@ -643,7 +646,6 @@ class pyMopEditorGUI(QtGui.QMainWindow):
 
             # check for code
             for ex_file in exDirList:
-                #ex_file = os.path.join(ex_name, ex_file)
                 # Check if file is a .py or .txt
                 if ex_file.lower().endswith((".py", ".txt")):
                     # Build Code Actions
