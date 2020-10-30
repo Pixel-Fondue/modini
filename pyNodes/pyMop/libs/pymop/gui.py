@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 from zipfile import ZipFile, ZIP_DEFLATED
+import sys
 import lx
+import lxu
+import os
 import modo
 from PySide import QtGui
 from PySide.QtCore import Qt
@@ -11,7 +14,7 @@ PLATFORM = sys.platform
 SERVER_NAME = "PythonMeshOpEditor"
 
 # Store the PySide application for later
-lx.pyMop_QApp = QtGui.QApplication.instance()
+utils.QT_APP = QtGui.QApplication.instance()
 
 
 def GetMainWindow():
@@ -22,23 +25,19 @@ def GetMainWindow():
     Returns:
         top (QMainWindow): MODO's core window
     """
-    # First check to see if we already stored the main window on the lx module and use that
-    # otherwise iterate over the windows and find the main window.
-    if hasattr(lx, "pyMop_ModoMain"):
-        return lx.pyMop_ModoMain
-
-    # Get all widgets that do not have parents
-    tops = lx.pyMop_QApp.topLevelWidgets()
+    # If we already have the main window, just return it.
+    if utils.MODO_MAIN:
+        return utils.MODO_MAIN
 
     # Iterate over each top level widget and return the one that matches modo's main window title.
-    for top in tops:
+    for top in utils.QT_APP.topLevelWidgets():
         # Double check to make sure there is no parent.
         if top.parentWidget() is None:
             # Get the windows title to compare against.
             if '- modo' in top.windowTitle().lower():
                 # High chance this is the main modo window so lets set the lx module and return it.
-                lx.pyMop_ModoMain = top
-                return lx.pyMop_ModoMain
+                utils.MODO_MAIN = top
+                return utils.MODO_MAIN
 
 
 def get_editor_window(name):
@@ -50,8 +49,7 @@ def get_editor_window(name):
     Returns:
         (pyMopEditorGUI): The Editor window.
     """
-    tops = PySide.QtGui.QApplication.topLevelWidgets()
-    for top in tops:
+    for top in utils.QT_APP.topLevelWidgets():
         if top.windowTitle() == "PyMOp Editor: " + name:
             child = top.children()[2]
             childCnt = len(child.children())
@@ -145,17 +143,24 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         """ Initialization of the Main window.
 
         Args:
-            mop_item (Modo.Item): The item who's script we are editing.
+            mop_item (lxu.object.Item): The item who's script we are editing.
             parent (QWidget): The parent window to make sure the window stays up front.
         """
         super(pyMopEditorGUI, self).__init__(parent)
         self.parent = parent
 
+        # Setup window info
+        self.setWindowTitle("PyMOp Editor: {}".format(mop_item.UniqueName()))
+        self.window().setAttribute(Qt.WA_DeleteOnClose, True)
+        if sys.platform == "darwin":
+            # Make the window stay on top (only needed on mac)
+            self.setWindowFlags(self.windowFlags() | Qt.Tool)
+
         # Get folders
         pyMopFile = os.path.abspath(__file__)
         self.exampleFolder = utils.dir_walk(pyMopFile, 2, "examples")
         self.iconFolder = utils.dir_walk(pyMopFile, 2, "icons")
-
+        print("Found:", self.exampleFolder, self.iconFolder)
         # Initialize self attributes
         self.exampleList = None
         self.menu_bar = None
@@ -202,7 +207,6 @@ class pyMopEditorGUI(QtGui.QMainWindow):
             self.has_init_text = True
 
         EditorBase = QtGui.QWidget()
-        self.setWindowTitle("PyMOp Editor: " + self.MOP_Item.UniqueName())
         self.setCentralWidget(EditorBase)
         EditorLayout = QtGui.QVBoxLayout()
         EditorLayout.setContentsMargins(2, 0, 2, 2)
@@ -227,6 +231,12 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         # Generate the Menu
         self.buildMenu()
         self.setMenuBar(self.menu_bar)
+        # Mac Specific for menu. Since mac is goofy with menu bars we want to make sure that the
+        # menu is ont eh window and not at the top of the monitor. Silly mac :)
+        if sys.platform == "darwin":
+            self.menu_bar.setNativeMenuBar(False)
+        else:
+            self.menu_bar.setNativeMenuBar(True)
 
         EditorLayout.addWidget(self.TextEdit)
         EditorBase.setLayout(EditorLayout)
@@ -245,8 +255,6 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         self.move(500, 200)
         self.resize(500, 500)
 
-        # Mac Specific for Menu
-        self.menu_bar.setNativeMenuBar(False)
         # Display the window
         self.show()
 
@@ -257,8 +265,8 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         if os.path.isdir(self.exampleFolder):
             exDirList = os.listdir(self.exampleFolder)
             # Check to see if example is a directory
-            self.exampleList = [x for x in exDirList if
-                                (os.path.isdir(os.path.join(self.exampleFolder, x)))]
+            self.exampleList = [
+                x for x in exDirList if (os.path.isdir(os.path.join(self.exampleFolder, x)))]
 
     @staticmethod
     def _print(test_edit):
@@ -560,10 +568,6 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         """
         self.menu_bar = QtGui.QMenuBar()
         self.menu_bar.setContentsMargins(0, 0, 0, 0)
-
-        # Mac Specific for menu. Since mac is goofy with menu bars we want to make sure that the
-        # menu is ont eh window and not at the top of the monitor. Silly mac :)
-        self.menu_bar.setNativeMenuBar(True)
         menu_dict = {}
 
         # File > Apply
@@ -639,28 +643,28 @@ class pyMopEditorGUI(QtGui.QMainWindow):
 
             # check for code
             for ex_file in exDirList:
-                ex_file = os.path.join(ex_name, ex_file)
+                #ex_file = os.path.join(ex_name, ex_file)
                 # Check if file is a .py or .txt
                 if ex_file.lower().endswith((".py", ".txt")):
                     # Build Code Actions
-                    menu_dict[ex_code] = QtGui.QAction("Replace Code: " + ex_file, self.menu_bar,
-                                                       icon=pyMop_ico, checkable=False)
-                    menu_dict[ex_code].triggered.connect(lambda example=ex_file:
-                                                         self.loadExample(example, "code"))
+                    menu_dict[ex_code] = QtGui.QAction(
+                        "Replace Code: " + ex_file, self.menu_bar, icon=pyMop_ico, checkable=False)
+                    menu_dict[ex_code].triggered.connect(
+                        lambda example=ex_file: self.loadExample(example, "code"))
                     ex_menu.addAction(menu_dict[ex_code])
                 elif ex_file.lower().endswith(".lxo"):
                     # Build Code Actions
-                    menu_dict[ex_scene] = QtGui.QAction("Open Scene: " + ex_file,  self.menu_bar,
-                                                        icon=MODO_ico, checkable=False)
-                    menu_dict[ex_scene].triggered.connect( lambda example=ex_file:
-                                                           self.loadExample(example, "scene"))
+                    menu_dict[ex_scene] = QtGui.QAction(
+                        "Open Scene: " + ex_file,  self.menu_bar, icon=MODO_ico, checkable=False)
+                    menu_dict[ex_scene].triggered.connect(
+                        lambda example=ex_file: self.loadExample(example, "scene"))
                     ex_menu.addAction(menu_dict[ex_scene])
                 elif ex_file.lower().endswith(".png"):
                     # add icon
                     example_ico_Path = os.path.join(self.exampleFolder, ex_name, ex_file)
+                    print("ICON:", example_ico_Path)
                     example_ico = QtGui.QIcon(example_ico_Path)
                     ex_menu.setIcon(example_ico)
-                    # print example_ico_Path
 
             self.menuExample.addMenu(ex_menu)
 

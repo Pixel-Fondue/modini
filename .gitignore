@@ -1,2 +1,5 @@
 # IDE Specific
 .idea
+.DS_Store
+
+*.pyc

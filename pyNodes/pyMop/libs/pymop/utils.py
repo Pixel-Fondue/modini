@@ -14,6 +14,9 @@ MESH_SRV = lx.service.Mesh()
 SCENE_SRV = lxu.service.Scene()
 SCENE_SEL = lxu.select.SceneSelection()
 ITEM_SEL = lxu.select.ItemSelection()
+# Global values
+QT_APP = None
+MODO_MAIN = None
 PYMOP_TYPE = None
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 IDENTITY = ((1.0, 0.0, 0.0, 0.0),
@@ -164,7 +167,7 @@ def invert_xform(matrix_list, as_list=True):
 
 
 def remap(value, to_min, to_max, from_min, from_max, clamp=False, invert=False):
-    """ Method to remap a value based off of an input and output range.
+    """Method to remap a value based off of an input and output range.
 
     Args:
         value (float): The incoming value to remap
@@ -342,8 +345,6 @@ def set_line(item_name, line):
         item_name (str): The ident of the current node.
         line (int): The line number to set the error.
     """
-    return None
-    
     lx.command("PythonMeshOpEditor.SetLine", meshOpID=item_name, lineID=line)
 
 

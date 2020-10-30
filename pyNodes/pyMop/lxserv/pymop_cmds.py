@@ -4,6 +4,7 @@ import lxu
 
 from pymop import gui
 from pymop import utils
+from modo import Item
 
 SERVER_NAME = "PythonMeshOpEditor"
 
@@ -95,10 +96,10 @@ class SetPythonCode(lxu.command.BasicCommand):
             # Save the code into the DESC tag.
             utils.set_tag(item, tag="DESC", value=code)
             # update MeshOp
-            #print("LOOOOP")
-            #if utils.get_channel(item, "pythonExecute"):
-            #    utils.set_channel(item, "pythonExecute", False)
-            #    utils.set_channel(item, "pythonExecute", True)
+            # print("LOOOOP")
+            if utils.get_channel(item, "pythonExecute"):
+                utils.set_channel(item, "pythonExecute", False)
+                utils.set_channel(item, "pythonExecute", True)
 
 
 class SetErrorLine(lxu.command.BasicCommand):
@@ -124,7 +125,12 @@ class SetErrorLine(lxu.command.BasicCommand):
 
             item = utils.get_scene_item(itemID)
             # Set the ERRO tag to the line number.
-            utils.set_tag(item, tag="ERRO", value=line)
+            #utils.set_tag(item, tag="ERRO", value=line)
+            #item = Item(itemID)
+            #tagErroID = lxu.lxID4('ERRO')
+            #tagErro = lx.object.StringTag(item)
+            #tagErro.Set(tagErroID, line)
+            print(item.UniqueName(), line)
             # Set the line error.
             gui.set_editor_error(item.UniqueName(), line)
 
