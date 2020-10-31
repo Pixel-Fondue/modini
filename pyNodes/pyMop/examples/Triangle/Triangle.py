@@ -11,9 +11,9 @@ pointID_3 = pointObj.New((0, 0, 1))
 polyType = lx.symbol.iPTYP_FACE
 
 # Prep Points
-newPolyPts = [pointID_1 , pointID_2 , pointID_3]
-points_storage.setSize(len(newPolyPts ))
+newPolyPts = [pointID_1, pointID_2, pointID_3]
+points_storage.setSize(len(newPolyPts))
 points_storage.set(newPolyPts)
 
 # Create Poly (polyObj already defined)
-newPoly = polyObj.New(polyType, points_storage, len(newPolyPts ),0)
+newPoly = polyObj.New(polyType, points_storage, len(newPolyPts), 0)

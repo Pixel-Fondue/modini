@@ -175,6 +175,7 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         self.menu_file_save = None
         self.action_line_wrap = None
         self.action_tabs_spaces = None
+        self.action_use_tabs = None
 
         # Color Modifications
         self.style_modified = "QPlainTextEdit{ border: 1px solid rgb(253,94,65) ;}"
@@ -216,7 +217,7 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         editor_layout.setSpacing(2)
 
         # Make input widget and set focus
-        self.text_edit = ScriptInputWidget(self, self)
+        self.text_edit = ScriptInputWidget(self, parent=self, tabs=False)
         self.text_edit.setTabStopWidth(28)
         self.text_edit.setUndoRedoEnabled(True)
         self.text_edit.setFocusPolicy(PySide.QtCore.Qt.StrongFocus)
@@ -226,20 +227,10 @@ class pyMopEditorGUI(QtGui.QMainWindow):
 
         # Set the code into the editor
         self.text_document.setPlainText(self.code)
-        self.text_edit._errorLine = self.error_tag_line
+        self.text_edit.error_line = self.error_tag_line
 
         self.highlighterInput = PythonHighlighter(self.text_document, parent=self.text_edit)
         self.text_edit.highlightErrorLine()
-
-        # Generate the Menu
-        self.buildMenu()
-        self.setMenuBar(self.menu_bar)
-        # Mac Specific for menu. Since mac is goofy with menu bars we want to make sure that the
-        # menu is ont eh window and not at the top of the monitor. Silly mac :)
-        if sys.platform == "darwin":
-            self.menu_bar.setNativeMenuBar(False)
-        else:
-            self.menu_bar.setNativeMenuBar(True)
 
         editor_layout.addWidget(self.text_edit)
         editor_base.setLayout(editor_layout)
@@ -253,6 +244,16 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         self.text_edit.setTextCursor(cursor)
         self.text_edit.moveCursor(QtGui.QTextCursor.Start)
         self.text_edit.setStyleSheet(color_sheet)
+
+        # Generate the Menu
+        self.buildMenu()
+        self.setMenuBar(self.menu_bar)
+        # Mac Specific for menu. Since mac is goofy with menu bars we want to make sure that the
+        # menu is ont eh window and not at the top of the monitor. Silly mac :)
+        if sys.platform == "darwin":
+            self.menu_bar.setNativeMenuBar(False)
+        else:
+            self.menu_bar.setNativeMenuBar(True)
 
         # Position window
         self.move(500, 200)
@@ -566,9 +567,12 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         # Edit Menu
         self.menu_edit = QtGui.QMenu("Edit")
         self.action_line_wrap = QtGui.QAction("Line Wrap", self.menu_bar, checkable=True)
-        self.action_tabs_spaces = QtGui.QAction("Show tabs", self.menu_bar, checkable=True)
-        action_chan_update = QtGui.QAction("Update User Channels", self.menu_bar, checkable=False)
-        for action in [self.action_line_wrap, self.action_tabs_spaces, action_chan_update]:
+        self.action_use_tabs = QtGui.QAction("Use Tabs", self.menu_bar, checkable=True)
+        # TODO: use setChecked() to remember default
+        self.action_tabs_spaces = QtGui.QAction("Show Whitespace", self.menu_bar, checkable=True)
+        self.action_chan_update = QtGui.QAction("Update User Channels", self.menu_bar, checkable=False)
+        for action in [self.action_line_wrap, self.action_tabs_spaces, self.action_use_tabs,
+                       self.action_chan_update]:
             self.menu_edit.addAction(action)
 
         # Init icons for menu items
@@ -640,7 +644,8 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         action_save.triggered.connect(lambda: self.saveCode(self.text_document))
         self.action_line_wrap.triggered.connect(lambda: self.setLineWrap())
         self.action_tabs_spaces.triggered.connect(lambda: self.showTabsSpaces())
-        action_chan_update.triggered.connect(lambda: self.updatePyMop())
+        self.action_use_tabs.toggled.connect(lambda check: self.text_edit.set_tabs(check))
+        self.action_chan_update.triggered.connect(lambda: self.updatePyMop())
         action_syntax.triggered.connect(lambda: self.showSyntaxWindow())
 
         action_export_code.triggered.connect(lambda: self.saveExample("code"))

@@ -929,8 +929,8 @@ class LineNumberArea(PySide.QtGui.QWidget):
 		self.setStyleSheet("text-align: center; background-color: %s;" % LINE_EDITOR_BKGND_COLOR) 
 
 	def sizeHint(self) :
-		return PySide.QtCore.QSize(self._scriptInputWidget.lineNumberAreaWidth(), 0)
+		return PySide.QtCore.QSize(self._scriptInputWidget.line_number_width(), 0)
 
 	def paintEvent(self, event) :
-		self._scriptInputWidget.lineNumberAreaPaintEvent(event)
+		self._scriptInputWidget.line_number_paint_event(event)
 		return

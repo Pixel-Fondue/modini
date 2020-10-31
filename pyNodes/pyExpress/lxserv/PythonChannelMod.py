@@ -387,7 +387,7 @@ class pyChanModModifier(lxifc.Modifier):
                 elif childCnt == 1:
                     editor = child.children()[0]
                 if childCnt >= 1:
-                    editor._errorLine = int(line)
+                    editor.error_line = int(line)
                     editor.highlightErrorLine()
 
     def TagOutputs(self, *args):

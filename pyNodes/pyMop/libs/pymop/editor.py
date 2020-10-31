@@ -1,128 +1,146 @@
 # python
 import sys
+import re
 import lx
-import PySide.QtGui
+import PySide
+from PySide import QtGui, QtCore
 from PySide.QtGui import QColor, QSyntaxHighlighter, QPlainTextEdit
-import PySide.QtCore
 from PySide.QtCore import QRegExp
 import pydoc
+from gui_prefs import Styles
 
 ICONSIZE = 22
 FN_CTRLKEYNAME = "Ctrl"
 FN_SPACESINTAB = 4
 
-EDITOR_BKGND_COLOR = PySide.QtGui.QColor(41, 49, 52)
-LINE_EDITOR_BKGND_COLOR = PySide.QtGui.QColor(52, 63, 65)
-TEXT_COLOR = PySide.QtGui.QColor(200, 200, 200)
-LINE_NUMBER_COLOR = PySide.QtGui.QColor(100, 100, 100)
-LINE_NUMBER_CURRENT_COLOR = PySide.QtGui.QColor(160, 160, 160)
-LINE_NUMBER_ERROR_COLOR = PySide.QtGui.QColor(127, 0, 0)
-LINE_HIGHLIGHT_COLOR = PySide.QtGui.QColor(255, 255, 255, 12)
-LINE_HIGHLIGHT_ERROR_COLOR = PySide.QtGui.QColor(255, 0, 0, 40)
+EDITOR_BKGND_COLOR = QColor(41, 49, 52)
+LINE_EDITOR_BKGND_COLOR = QColor(52, 63, 65)
+TEXT_COLOR = QColor(200, 200, 200)
+LINE_NUMBER_COLOR = QColor(100, 100, 100)
+LINE_NUMBER_CURRENT_COLOR = QColor(160, 160, 160)
+LINE_NUMBER_ERROR_COLOR = QColor(127, 0, 0)
+LINE_HIGHLIGHT_COLOR = QColor(255, 255, 255, 12)
+LINE_HIGHLIGHT_ERROR_COLOR = QColor(255, 0, 0, 40)
 
 
 class ScriptInputWidget(QPlainTextEdit):
 
-    def __init__(self, editor, parent=None):
+    def __init__(self, editor, tabs=False, parent=None):
         super(ScriptInputWidget, self).__init__(parent)
 
         # Setup vars
-        self._editor = editor
-        self._errorLine = 0
-        self._showErrorHighlight = True
-        self._completer = None
-        self._currentCompletion = None
-        self._completerShowing = False
-        self._showLineNumbers = True
+        self.editor = editor
+        self.error_line = 0
+        self.show_error = True
+        self.completer = None
+        self.current_completion = None
+        self.completer_showing = False
+        self.show_line_numbers = True
+        self.tabs = tabs
+        self.tab_value = "    "
         # Font on Windows
-        self._fontSize = 9
-        self._fontName = 'Consolas'
-        self._fontFallback = 'Arial'
+        self.font_size = 9
+        self.font_name = "Consolas"
+        self.font_fallback = "Arial"
         # Font on Mac
-        if sys.platform == 'darwin':
-            self._fontSize = 10
-            self._fontName = 'Menlo'
-            self._fontFallback = 'Andale Mono'
+        if sys.platform == "darwin":
+            self.font_size = 10
+            self.font_name = "Menlo"
+            self.font_fallback = "Andale Mono"
         self.setSizePolicy(PySide.QtGui.QSizePolicy.Expanding, PySide.QtGui.QSizePolicy.Expanding)
 
         # Setup line numbers
-        self._lineNumberArea = LineNumberArea(self, parent=self)
+        self.line_number_area = LineNumberArea(self, parent=self)
 
         # Set stylesheet - background color and font
-        self.setFontSize()
+        self.set_font_size()
 
         # Setup completer
-        self._completer = PySide.QtGui.QCompleter(self)
-        self._completer.setWidget(self)
-        self._completer.setCompletionMode(PySide.QtGui.QCompleter.UnfilteredPopupCompletion)
-        self._completer.setCaseSensitivity(PySide.QtCore.Qt.CaseSensitive)
-        self._completer.setModel(PySide.QtGui.QStringListModel())
-        self._completer.setMaxVisibleItems(12)
+        self.completer = PySide.QtGui.QCompleter(self)
+        self.completer.setWidget(self)
+        self.completer.setCompletionMode(PySide.QtGui.QCompleter.UnfilteredPopupCompletion)
+        self.completer.setCaseSensitivity(PySide.QtCore.Qt.CaseSensitive)
+        self.completer.setModel(PySide.QtGui.QStringListModel())
+        self.completer.setMaxVisibleItems(12)
         # Setup connections
         self.cursorPositionChanged.connect(self.highlightCurrentLine)
-        self._completer.activated.connect(self.insertCompletion)
-        self._completer.highlighted.connect(self.completerHighlightChanged)
-        self.blockCountChanged.connect(self.updateLineNumberAreaWidth)
-        self.updateRequest.connect(self.updateLineNumberArea)
+        self.completer.activated.connect(self.insertCompletion)
+        self.completer.highlighted.connect(self.completerHighlightChanged)
+        self.blockCountChanged.connect(self.update_line_number_width)
+        self.updateRequest.connect(self.update_line_number_area)
 
-        self.updateLineNumberAreaWidth()
-        self._lineNumberArea.setVisible(self._showLineNumbers)
+        self.update_line_number_width()
+        self.line_number_area.setVisible(self.show_line_numbers)
 
-    def setFontSize(self):
+    def set_font_size(self):
+        """Updates the size of the font in the editor window."""
+        self.editor.setStyleSheet(
+            Styles.TEXT_EDITOR.format(EDITOR_BKGND_COLOR.name(), self.font_size, self.font_name,
+                                      self.font_fallback, TEXT_COLOR.name()))
+        if self.show_line_numbers and self.line_number_area:
+            self.line_number_area.setStyleSheet(
+                Styles.TEXT_EDITOR.format(LINE_EDITOR_BKGND_COLOR.name(), self.font_size,
+                                          self.font_name, self.font_fallback, TEXT_COLOR.name()))
 
-        self._editor.setStyleSheet("QPlainTextEdit{ background-color: %s; "
-                                   "font: %dpt; "
-                                   "font-family: %s, %s, monospace; "
-                                   "color:%s}" % (EDITOR_BKGND_COLOR.name(), self._fontSize,
-                                                  self._fontName, self._fontFallback,
-                                                  TEXT_COLOR.name()))
-        if self._showLineNumbers and self._lineNumberArea:
-            self._lineNumberArea.setStyleSheet("QWidget{ background-color: %s; "
-                                               "font: %dpt; "
-                                               "font-family: %s, %s, monospace; "
-                                               "color:%s}" % (LINE_EDITOR_BKGND_COLOR.name(),
-                                                              self._fontSize, self._fontName,
-                                                              self._fontFallback,
-                                                              TEXT_COLOR.name()))
+    def set_tabs(self, tabs):
+        """Sets the tab type for the editor.
 
-    def lineNumberAreaWidth(self):
+        Args:
+            tabs (bool): If True, editor will use tabs instead of spaces.
+        """
+        print("TABS", tabs)
+        self.tabs = tabs
+        self.tab_value = "\t" if self.tabs else "    "
 
-        if not self._showLineNumbers:
+    def line_number_width(self):
+        """Calculates the width of the line number area based on the amount of lines.
+
+        Returns:
+            space (int): The width of the line number area.
+        """
+        if not self.show_line_numbers:
             return 0
 
         digits = 1
-        maxNum = max(1, self.blockCount())
-        while (maxNum >= 10):
-            maxNum /= 10
+        max_num = max(1, self.blockCount())
+        while max_num >= 10:
+            max_num /= 10
             digits += 1
 
-        space = 5 + self.fontMetrics().width('9') * digits + 3
+        space = 5 + self.fontMetrics().width(str(self.font_size)) * digits + 3
         return space
 
-    def updateLineNumberAreaWidth(self):
-        self.setViewportMargins(self.lineNumberAreaWidth(), 0, 0, 0)
+    def update_line_number_width(self):
+        self.setViewportMargins(self.line_number_width(), 0, 0, 0)
 
-    def updateLineNumberArea(self, rect, dy):
+    def update_line_number_area(self, rect, dy):
+        """Updates the line number area if updateRequest is made.
+
+        Args:
+            rect (QRect): The Rectangle that is covering the area.
+            dy (int): The amount of pixels the viewport was scrolled.
+        """
         if dy:
-            self._lineNumberArea.scroll(0, dy)
+            self.line_number_area.scroll(0, dy)
         else:
-            self._lineNumberArea.update(0, rect.y(), self._lineNumberArea.width(), rect.height())
+            self.line_number_area.update(0, rect.y(), self.line_number_area.width(), rect.height())
 
         if rect.contains(self.viewport().rect()):
-            self.updateLineNumberAreaWidth()
+            self.update_line_number_width()
 
     def resizeEvent(self, event):
+        """Override: Resizes the line number area if the main window is updated."""
         PySide.QtGui.QPlainTextEdit.resizeEvent(self, event)
+        # Get the current size of the window.
+        rect = self.contentsRect()
+        self.line_number_area.setGeometry(
+            PySide.QtCore.QRect(rect.left(), rect.top(), self.line_number_width(), rect.height()))
 
-        cr = self.contentsRect()
-        self._lineNumberArea.setGeometry(
-            PySide.QtCore.QRect(cr.left(), cr.top(), self.lineNumberAreaWidth(), cr.height()))
-
-    def lineNumberAreaPaintEvent(self, event):
-
-        painter = PySide.QtGui.QPainter(self._lineNumberArea)
-        # painter.fillRect(event.rect(), self.palette().base())
-
+    def line_number_paint_event(self, event):
+        """Paints the line number area based on the current, error and normal."""
+        painter = QtGui.QPainter(self.line_number_area)
+        width = self.line_number_area.width()
+        height = self.line_number_area.height()
         block = self.firstVisibleBlock()
         blockNumber = block.blockNumber()
         top = int(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
@@ -130,35 +148,27 @@ class ScriptInputWidget(QPlainTextEdit):
         currentLine = self.document().findBlock(self.textCursor().position()).blockNumber()
 
         font = painter.font()
-        pen = painter.pen()
-        painter.setPen(self.palette().color(PySide.QtGui.QPalette.Text))
+        painter.setPen(self.palette().color(QtGui.QPalette.Text))
 
-        painter.fillRect(0, 0, self._lineNumberArea.width(), self._lineNumberArea.height(),
-                         QColor(52, 63, 65))
-        while (block.isValid() and top <= event.rect().bottom()):
-
-            if (block.isVisible() and bottom >= event.rect().top()):
-
-                if (blockNumber == currentLine):
+        painter.fillRect(0, 0, width, height, QColor(52, 63, 65))
+        while block.isValid() and top <= event.rect().bottom():
+            if block.isVisible() and bottom >= event.rect().top():
+                if blockNumber == currentLine:
                     painter.setPen(LINE_NUMBER_CURRENT_COLOR)
                     font.setBold(True)
                     painter.setFont(font)
-
-                elif (blockNumber == int(self._errorLine) - 1):
+                elif blockNumber == int(self.error_line) - 1:
                     painter.setPen(LINE_NUMBER_ERROR_COLOR)
                     font.setBold(True)
                     painter.setFont(font)
-
                 else:
                     painter.setPen(LINE_NUMBER_COLOR)
                     font.setBold(False)
                     painter.setFont(font)
-
-                # Numbers
-                number = "%s" % str(blockNumber + 1)
-                painter.drawText(0, top, self._lineNumberArea.width() - 3,
-                                 self.fontMetrics().height(), PySide.QtCore.Qt.AlignRight, number)
-
+                # Paint the line number
+                number = str(blockNumber + 1)
+                painter.drawText(0, top, width - 3, self.fontMetrics().height(),
+                                 QtCore.Qt.AlignRight, number)
             # Move to the next block
             block = block.next()
             top = bottom
@@ -166,10 +176,10 @@ class ScriptInputWidget(QPlainTextEdit):
             blockNumber += 1
 
     def highlightCurrentLine(self):
-
+        """Override: Formats the properties for the active line."""
         extraSelections = []
 
-        if (self._showErrorHighlight and not self.isReadOnly()):
+        if self.show_error and not self.isReadOnly():
             selection = PySide.QtGui.QTextEdit.ExtraSelection()
 
             selection.format.setBackground(LINE_HIGHLIGHT_COLOR)
@@ -180,22 +190,21 @@ class ScriptInputWidget(QPlainTextEdit):
             extraSelections.append(selection)
 
         self.setExtraSelections(extraSelections)
-        # self._errorLine = 0
 
     def highlightErrorLine(self):
-
+        """Override: Formats the properties for any error lines."""
         extraSelections = []
 
-        if (self._showErrorHighlight and not self.isReadOnly()):
-            if (self._errorLine != 0):
-                selection = PySide.QtGui.QTextEdit.ExtraSelection()
+        if self.show_error and not self.isReadOnly():
+            if self.error_line != 0:
+                selection = QtGui.QTextEdit.ExtraSelection()
 
                 selection.format.setBackground(LINE_HIGHLIGHT_ERROR_COLOR)
-                selection.format.setProperty(PySide.QtGui.QTextFormat.OutlinePen,
-                                             PySide.QtGui.QPen(PySide.QtGui.QColor(127, 0, 0, 0)))
-                selection.format.setProperty(PySide.QtGui.QTextFormat.FullWidthSelection, True)
+                selection.format.setProperty(QtGui.QTextFormat.OutlinePen,
+                                             QtGui.QPen(PySide.QtGui.QColor(127, 0, 0, 0)))
+                selection.format.setProperty(QtGui.QTextFormat.FullWidthSelection, True)
 
-                pos = self.document().findBlockByLineNumber(int(self._errorLine) - 1).position()
+                pos = self.document().findBlockByLineNumber(int(self.error_line) - 1).position()
                 cursor = self.textCursor()
                 cursor.setPosition(pos)
 
@@ -206,196 +215,189 @@ class ScriptInputWidget(QPlainTextEdit):
         self.setExtraSelections(extraSelections)
 
     def keyPressEvent(self, event):
+        """Get the active key being pressed.
 
-        # Get the key being pressed
-
-        # Fix for 47290: On mac the ctrl key corresponds to Qt.MetaModifier instead of Qt.ControlModifier
-        # We accept ctrl and command as modifier keys alike on Mac now.
-        # source: http://doc.qt.io/qt-4.8/mac-differences.html (search for the Special Keys paragraph)
-        if sys.platform == 'darwin':
-            ctrlToggled = ((event.modifiers() & (PySide.QtCore.Qt.MetaModifier)) != 0) or (
-                    (event.modifiers() & (PySide.QtCore.Qt.ControlModifier)) != 0)
+        Args:
+            event (QtCore.QEvent.KeyPress): The keypress event.
+        """
+        if sys.platform == "darwin":
+            ctrl_toggled = ((event.modifiers() & QtCore.Qt.MetaModifier) != 0) or (
+                    (event.modifiers() & QtCore.Qt.ControlModifier) != 0)
         else:
-            ctrlToggled = ((event.modifiers() & (PySide.QtCore.Qt.ControlModifier)) != 0)
+            ctrl_toggled = ((event.modifiers() & QtCore.Qt.ControlModifier) != 0)
 
-        altToggled = ((event.modifiers() & (PySide.QtCore.Qt.AltModifier)) != 0)
-        shiftToggled = ((event.modifiers() & (PySide.QtCore.Qt.ShiftModifier)) != 0)
-        keyBeingPressed = event.key()
+        alt_toggled = ((event.modifiers() & QtCore.Qt.AltModifier) != 0)
+        shift_toggled = ((event.modifiers() & QtCore.Qt.ShiftModifier) != 0)
+        pressed_key = event.key()
 
         # Get completer state
-        self._completerShowing = self._completer.popup().isVisible()
+        self.completer_showing = self.completer.popup().isVisible()
 
         # If the completer is showing
-        if self._completerShowing:
-            tc = self.textCursor()
+        if self.completer_showing:
+            caret = self.textCursor()
             # If we're hitting enter, do completion
-            if keyBeingPressed == PySide.QtCore.Qt.Key_Return or keyBeingPressed == PySide.QtCore.Qt.Key_Enter:
-                self.insertCompletion(self._currentCompletion)
-                self._currentCompletion = ""
-                self._completer.popup().hide()
-                self._completerShowing = False
+            if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
+                self.insertCompletion(self.current_completion)
+                self.current_completion = ""
+                self.completer.popup().hide()
+                self.completer_showing = False
 
             # If you're hitting right or escape, hide the popup
-            elif keyBeingPressed == PySide.QtCore.Qt.Key_Right or keyBeingPressed == PySide.QtCore.Qt.Key_Escape:
-                self._completer.popup().hide()
-                self._completerShowing = False
+            elif pressed_key == QtCore.Qt.Key_Right or pressed_key == QtCore.Qt.Key_Escape:
+                self.completer.popup().hide()
+                self.completer_showing = False
             # If you hit tab, escape or ctrl-space, hide the completer
-            elif keyBeingPressed == PySide.QtCore.Qt.Key_Tab or \
-                    keyBeingPressed == PySide.QtCore.Qt.Key_Escape or (
-                        ctrlToggled and keyBeingPressed == PySide.QtCore.Qt.Key_Space):
-                self._currentCompletion = ""
-                self._completer.popup().hide()
-                self._completerShowing = False
+            elif pressed_key == QtCore.Qt.Key_Tab or pressed_key == QtCore.Qt.Key_Escape or \
+                    (ctrl_toggled and pressed_key == QtCore.Qt.Key_Space):
+                self.current_completion = ""
+                self.completer.popup().hide()
+                self.completer_showing = False
             # If none of the above, update the completion model
             else:
-                PySide.QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                QtGui.QPlainTextEdit.keyPressEvent(self, event)
                 # Edit completion model
-                colNum = tc.columnNumber()
-                posNum = tc.position()
-                inputText = self.toPlainText()
-                inputTextSplit = inputText.splitlines()
-                runningLength = 0
-                currentLine = None
-                for line in inputTextSplit:
+                col_num = caret.columnNumber()
+                pos_num = caret.position()
+                input_text = self.toPlainText()
+                input_text_split = input_text.splitlines()
+                running_length = 0
+                current_line = None
+                for line in input_text_split:
                     length = len(line)
-                    runningLength += length
-                    if runningLength >= posNum:
-                        currentLine = line
+                    running_length += length
+                    if running_length >= pos_num:
+                        current_line = line
                         break
-                    runningLength += 1
-                if currentLine:
-                    token = currentLine.split(" ")[-1]
+                    running_length += 1
+                if current_line:
+                    token = current_line.split(" ")[-1]
                     if "(" in token:
                         token = token.split("(")[-1]
                     self.completeTokenUnderCursor(token)
             return
 
+        if pressed_key == QtCore.Qt.Key_Tab:
+            self.insertPlainText(self.tab_value)
+            return
+
         # Add auto indent on enter if ':' is the last character of the previous line
-        if keyBeingPressed == PySide.QtCore.Qt.Key_Return or keyBeingPressed == PySide.QtCore.Qt.Key_Enter:
-
+        if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
             # If shift is held, execute the selected line only
-            if shiftToggled:
-
+            if shift_toggled:
                 return
-
             else:
-                PySide.QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                QtGui.QPlainTextEdit.keyPressEvent(self, event)
 
-            tc = self.textCursor()
-            tc.movePosition(PySide.QtGui.QTextCursor.Up)
-            previousLine = tc.block().text()
+            caret = self.textCursor()
+            caret.movePosition(PySide.QtGui.QTextCursor.Up)
+            previousLine = caret.block().text().rstrip()
 
-            # Results in number of tabs of previous line plus one - will add a new tab indentation
-            previousLineTabCount = len(previousLine.split('\t'))
-            # Fix for Bug 47292: If previous line does not end with a colon,
+            previous_prefix = re.match(r"\s*", previousLine).group()
+            is_tab = "\t" in previous_prefix
+            if is_tab:
+                previous_tab_count = previous_prefix.count("\t")
+            else:
+                previous_tab_count = previous_prefix.count(" ")
+                if previous_tab_count:
+                    previous_tab_count /= 4
             # insert same amount of tabs to stay in line after hitting enter
-            if not (previousLine.endswith(':') or previousLine.endswith(': ')):
-                previousLineTabCount -= 1
+            if not previousLine.endswith(":"):
+                previous_tab_count -= 1
             # Insert the given amount of tabs
-            self.insertPlainText('\t' * previousLineTabCount)
-
+            if is_tab:
+                self.insertPlainText("\t" * previous_tab_count)
+            else:
+                self.insertPlainText("    " * previous_tab_count)
             return
 
         # Add support for increasing/decreasing indentation on selected
-        if ctrlToggled and keyBeingPressed == PySide.QtCore.Qt.Key_BracketLeft:
+        if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketLeft:
             self.decreaseIndentationSelected()
-
             return
 
-        if ctrlToggled and keyBeingPressed == PySide.QtCore.Qt.Key_BracketRight:
+        if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketRight:
             self.increaseIndentationSelected()
-
             return
 
         # Add support for commenting out selected code
-        if ctrlToggled and keyBeingPressed == PySide.QtCore.Qt.Key_Slash:
+        if ctrl_toggled and pressed_key == PySide.QtCore.Qt.Key_Slash:
             self.commentSelected()
-
             return
 
         # Add support for copy/paste
-        if ctrlToggled and (
-                keyBeingPressed == PySide.QtCore.Qt.Key_V or keyBeingPressed == PySide.QtCore.Qt.Key_C):
-            PySide.QtGui.QPlainTextEdit.keyPressEvent(self, event)
+        if ctrl_toggled and (pressed_key == QtCore.Qt.Key_V or pressed_key == QtCore.Qt.Key_C):
+            QtGui.QPlainTextEdit.keyPressEvent(self, event)
             return
 
         # Now add tab key support
         # if (ctrlToggled or shiftToggled) and keyBeingPressed == PySide.QtCore.Qt.Key_Tab :
-        if shiftToggled and keyBeingPressed == PySide.QtCore.Qt.Key_Tab:
+        if shift_toggled and pressed_key == QtCore.Qt.Key_Tab:
             self.decreaseIndentationSelected()
-
             return
 
-        if not ctrlToggled and not altToggled and not shiftToggled and keyBeingPressed == PySide.QtCore.Qt.Key_Tab:
+        if not ctrl_toggled and not alt_toggled and not shift_toggled and \
+                pressed_key == QtCore.Qt.Key_Tab:
             # Get text cursor
-            tc = self.textCursor()
+            caret = self.textCursor()
 
             # If there is a selection, increase the indentation and return
-            if tc.hasSelection():
+            if caret.hasSelection():
                 self.increaseIndentationSelected()
-
                 return
 
             # If there's no selection
-            colNum = tc.columnNumber()
-            posNum = tc.position()
+            col_num = caret.columnNumber()
+            pos_num = caret.position()
 
             allCode = self.toPlainText()
 
-            # ...and if there's text in the editor
+            # Make sure we have code in the editor.
             if len(allCode.split()) > 0:
                 # There is text in the editor
-                currentLine = tc.block().text()
+                current_line = caret.block().text()
 
                 # If you're not at the end of the line just add a tab
-                if colNum < len(currentLine):
+                if col_num < len(current_line):
                     # If there isn't a ')' directly to the right of the cursor add a tab
-                    if currentLine[colNum:colNum + 1] != ')':
-                        PySide.QtGui.QPlainTextEdit.keyPressEvent(self, event)
-
+                    if current_line[col_num:col_num + 1] != ')':
+                        QtGui.QPlainTextEdit.keyPressEvent(self, event)
                         return
                     # Else show the completer
                     else:
-                        token = currentLine[:colNum].split(" ")[-1]
+                        token = current_line[:col_num].split(" ")[-1]
                         if "(" in token:
                             token = token.split("(")[-1]
-
                         self.completeTokenUnderCursor(token)
-
                         return
 
                 # If you are at the end of the line,
                 else:
                     # If there's nothing to the right of you add a tab
-                    if currentLine[colNum - 1:] in ["", "\t"]:
-                        PySide.QtGui.QPlainTextEdit.keyPressEvent(self, event)
-
+                    if current_line[col_num - 1:] in ["", "\t", " "]:
+                        self.insertPlainText(self.tab_value)
                         return
 
                     # Else update token and show the completer
-                    token = currentLine.split(" ")[-1]
+                    token = current_line.split(" ")[-1]
                     if "(" in token:
                         token = token.split("(")[-1]
-
                     self.completeTokenUnderCursor(token)
-
                     return
 
             # ...else just add in a tab
             else:
-                PySide.QtGui.QPlainTextEdit.keyPressEvent(self, event)
-
+                QtGui.QPlainTextEdit.keyPressEvent(self, event)
                 return
 
         # If we get to here just accept the keypress
-        PySide.QtGui.QPlainTextEdit.keyPressEvent(self, event)
-
+        QtGui.QPlainTextEdit.keyPressEvent(self, event)
         return
 
     def insertIndent(self, tc):
-
+        print("INDENT", tc)
         tc.beginEditBlock()
-        tc.insertText("\t")
+        tc.insertText(self.tab_value)
         tc.endEditBlock
 
     def commentSelected(self):
@@ -422,8 +424,6 @@ class ScriptInputWidget(QPlainTextEdit):
         else:
             mode = 'commenting'
 
-        print mode
-
         newLines = []
         alteredLinesCount = 0
         for line in selectedSplit:
@@ -442,7 +442,7 @@ class ScriptInputWidget(QPlainTextEdit):
         # Replace text
         if selStart == selEnd:
             # Delete current block before inserting
-            tc.select(PySide.QtGui.QTextCursor.BlockUnderCursor)
+            tc.select(QtGui.QTextCursor.BlockUnderCursor)
             tc.insertText('\n%s' % newSelected)
         else:
             tc.insertText(newSelected)
@@ -492,7 +492,6 @@ class ScriptInputWidget(QPlainTextEdit):
         tc.setPosition(selStart)
         tc.setPosition(selEnd + (len(selectedSplit)), PySide.QtGui.QTextCursor.KeepAnchor)
         self.setTextCursor(tc)
-
         return
 
     def decreaseIndentationSelected(self):
@@ -683,17 +682,17 @@ class ScriptInputWidget(QPlainTextEdit):
             return
 
         # Set model for _completer to completion list
-        self._completer.model().setStringList(completionList)
+        self.completer.model().setStringList(completionList)
 
         # Set the prefix
-        self._completer.setCompletionPrefix(token)
+        self.completer.setCompletionPrefix(token)
 
         # Check if we need to make it visible
-        if self._completer.popup().isVisible():
+        if self.completer.popup().isVisible():
             rect = self.cursorRect()
-            rect.setWidth(self._completer.popup().sizeHintForColumn(
-                0) + self._completer.popup().verticalScrollBar().sizeHint().width())
-            self._completer.complete(rect)
+            rect.setWidth(self.completer.popup().sizeHintForColumn(
+                0) + self.completer.popup().verticalScrollBar().sizeHint().width())
+            self.completer.complete(rect)
             return
 
         # Make it visible
@@ -701,15 +700,15 @@ class ScriptInputWidget(QPlainTextEdit):
             self.insertCompletion(completionList[0])
         else:
             rect = self.cursorRect()
-            rect.setWidth(self._completer.popup().sizeHintForColumn(
-                0) + self._completer.popup().verticalScrollBar().sizeHint().width())
-            self._completer.complete(rect)
+            rect.setWidth(self.completer.popup().sizeHintForColumn(
+                0) + self.completer.popup().verticalScrollBar().sizeHint().width())
+            self.completer.complete(rect)
 
         return
 
     def insertCompletion(self, completion):
         if completion:
-            token = self._completer.completionPrefix()
+            token = self.completer.completionPrefix()
             if len(token.split('.')) == 0:
                 tokenFragment = token
             else:
@@ -721,7 +720,7 @@ class ScriptInputWidget(QPlainTextEdit):
         return
 
     def completerHighlightChanged(self, highlighted):
-        self._currentCompletion = highlighted
+        self.current_completion = highlighted
 
     def getErrorLineFromTraceback(self, tracebackStr):
         finalLine = None
@@ -945,8 +944,8 @@ class LineNumberArea(PySide.QtGui.QWidget):
         self.setStyleSheet("text-align: center; background-color: %s;" % LINE_EDITOR_BKGND_COLOR)
 
     def sizeHint(self) :
-        return PySide.QtCore.QSize(self._scriptInputWidget.lineNumberAreaWidth(), 0)
+        return PySide.QtCore.QSize(self._scriptInputWidget.line_number_width(), 0)
 
     def paintEvent(self, event) :
-        self._scriptInputWidget.lineNumberAreaPaintEvent(event)
+        self._scriptInputWidget.line_number_paint_event(event)
         return
