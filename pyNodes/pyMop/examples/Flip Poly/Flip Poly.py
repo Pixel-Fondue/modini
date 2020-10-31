@@ -8,13 +8,13 @@ plyIndex = polyVis.polyID
 
 for poly in plyIndex:
 	# select poly
-	polyObj.Select( int(poly) )
+	polyObj.Select(int(poly))
 	# Get poly verts
 	vertList = []
-	for vIndex in xrange( polyObj.VertexCount() ):
+	for vIndex in range(polyObj.VertexCount()):
 		pointObj.SelectPolygonVertex(poly, vIndex)
-		vertList.append( pointObj.ID() )
-	# Stor Vert ID's
+		vertList.append(pointObj.ID())
+	# Store Vert ID's
 	setStorage(points_storage, vertList)
-	# Update polygond vertex list
+	# Update polygon vertex list
 	polyObj.SetVertexList(points_storage, len(vertList), True)

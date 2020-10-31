@@ -8,13 +8,12 @@ pointVis = pointVisitorObj(pointObj, 'pass', 'pass')
 pointObj.Enumerate(mode, pointVis, 0)
 pntIndex = pointVis.pointIndex
 
-# Loop over all points
-
+# Loop over all points and multiply them by the matrix.
 for pInd in pntIndex:
 	pointObj.SelectByIndex(pInd)
-	# Get thje current point position
+	# Get the current point position
 	pPos = pointObj.Pos()
 	# Multiply with Matrix to move points
-	nPos = transMat.MultiplyVector( pPos )
+	nPos = transMat.MultiplyVector(pPos)
 	# Set the new point positions
 	pointObj.SetPos(nPos)

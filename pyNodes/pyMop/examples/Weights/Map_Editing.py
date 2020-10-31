@@ -8,21 +8,21 @@ colorA = userVectorChannels('colorA', 'RGB')
 colorB = userVectorChannels('colorB', 'RGB')
 
 # Create RGB Map
-colorMapID = mapObj.New(lx.symbol.i_VMAP_RGB,"Color_mOp")
+colorMapID = mapObj.New(lx.symbol.i_VMAP_RGB, "Color_mOp")
 # Create Weight Map
-weightMapID = mapObj.New(lx.symbol.i_VMAP_WEIGHT,"Map_mOp")
+weightMapID = mapObj.New(lx.symbol.i_VMAP_WEIGHT, "Map_mOp")
 
-for pInd in xrange( meshObj.PointCount() ):
+for pInd in range(meshObj.PointCount()):
 	pointObj.SelectByIndex(pInd)
 	# Get thje current point position
 	pPos = pointObj.Pos()
 	# Get the Distance between the point an locator
-	dist = Vector3(pPos).distanceBetweenPoints( locPos )
+	dist = Vector3(pPos).distanceBetweenPoints(locPos)
 	# Remap the value
-	remapVal = remap(dist, 0, 1, 0, 1, clamp = True, invert = True)
+	remapVal = remap(dist, 0, 1, 0, 1, clamp=True, invert=True)
 	# Set remaped weight value
-	float_storage.set( [remapVal] )
+	float_storage.set([remapVal])
 	pointObj.SetMapValue(weightMapID, float_storage)
 	# Set lerp input RGB color
-	vector_storage.set( colorA.lerp(colorB, remapVal) )
+	vector_storage.set(colorA.lerp(colorB, remapVal))
 	pointObj.SetMapValue(colorMapID, vector_storage)
