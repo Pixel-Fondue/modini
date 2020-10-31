@@ -480,10 +480,10 @@ class ScriptInputWidget(QPlainTextEdit):
         # Add tab to start of lines
         newLines = []
         for line in selectedSplit:
-            newLines.append('\t%s' % line)
+            newLines.append(self.tab_value + line)
 
         # Combine all sections
-        newSelected = '\n'.join(newLines)
+        newSelected = "\n".join(newLines)
 
         # Replace text
         tc.insertText(newSelected)
@@ -514,13 +514,10 @@ class ScriptInputWidget(QPlainTextEdit):
         newLines = []
         alteredLinesCount = 0
         for line in selectedSplit:
+
             # If there is a '\t' at the start of the line, remove it
-            if line.startswith('\t'):
-                alteredLine = line.replace('\t', '', 1)
-                alteredLinesCount += 1
-                newLines.append(alteredLine)
-            elif line.startswith(' ' * FN_SPACESINTAB):
-                alteredLine = line.replace(' ' * FN_SPACESINTAB, '', 1)
+            if len(line):
+                alteredLine = line[len(self.tab_value):]
                 alteredLinesCount += 1
                 newLines.append(alteredLine)
             # Else just leave it as it is
@@ -528,19 +525,19 @@ class ScriptInputWidget(QPlainTextEdit):
                 newLines.append(line)
 
         # Combine all sections
-        newSelected = '\n'.join(newLines)
+        newSelected = "\n".join(newLines)
 
         # Replace text
         if selStart == selEnd:
             # Delete current block before inserting
-            tc.select(PySide.QtGui.QTextCursor.BlockUnderCursor)
-            tc.insertText('\n%s' % newSelected)
+            tc.select(QtGui.QTextCursor.BlockUnderCursor)
+            tc.insertText("\n" + newSelected)
             return
         tc.insertText(newSelected)
 
         # Reselect
         tc.setPosition(selStart)
-        tc.setPosition(selEnd - alteredLinesCount, PySide.QtGui.QTextCursor.KeepAnchor)
+        tc.setPosition(selEnd - alteredLinesCount, QtGui.QTextCursor.KeepAnchor)
         self.setTextCursor(tc)
 
         return
