@@ -96,7 +96,6 @@ class SetPythonCode(lxu.command.BasicCommand):
             # Save the code into the DESC tag.
             utils.set_tag(item, tag="DESC", value=code)
             # update MeshOp
-            # print("LOOOOP")
             if utils.get_channel(item, "pythonExecute"):
                 utils.set_channel(item, "pythonExecute", False)
                 utils.set_channel(item, "pythonExecute", True)
@@ -118,20 +117,12 @@ class SetErrorLine(lxu.command.BasicCommand):
         return True
 
     def basic_Execute(self, msg, flags):
-
+        # Make sure both variables are set.
         if self.dyna_IsSet(0) and self.dyna_IsSet(1):
             itemID = self.dyna_String(0, 0)
             line = self.dyna_String(1, 0)
 
             item = utils.get_scene_item(itemID)
-            # Set the ERRO tag to the line number.
-            #utils.set_tag(item, tag="ERRO", value=line)
-            #item = Item(itemID)
-            #tagErroID = lxu.lxID4('ERRO')
-            #tagErro = lx.object.StringTag(item)
-            #tagErro.Set(tagErroID, line)
-            print(item.UniqueName(), line)
-            # Set the line error.
             gui.set_editor_error(item.UniqueName(), line)
 
 

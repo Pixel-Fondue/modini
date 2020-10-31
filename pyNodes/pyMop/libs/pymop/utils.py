@@ -353,15 +353,12 @@ def set_line(item_name, line):
 
 
 def set_tag(item, tag, value):
-    """
+    """ Method to set the value of an items tag.
 
     Args:
-        item:
-        tag:
-        value:
-
-    Returns:
-
+        item (lxu.object.Item|str): The item to set the tag on.
+        tag (str): The name of the tag.
+        value (any): Value to set the tag to.
     """
     if isinstance(item, str):
         # If just a name was passed in, get the item.
@@ -373,6 +370,12 @@ def set_tag(item, tag, value):
 
 
 def get_tag(item, tag):
+    """ Method to get the tag from an item.
+
+    Args:
+        item (lxu.object.Item|str): The item to get the tag from.
+        tag (str): The name of the tag to set.
+    """
     if isinstance(item, str):
         # If just a name was passed in, get the item.
         item = get_scene_item(item)
@@ -443,10 +446,10 @@ def get_selected_mop(last=True):
 
 
 def get_channel(item, channel):
-    """
+    """ Method to get the value of a channel from an item.
 
     Args:
-        item (lxu.object.item):
+        item (lxu.object.item): Item to get the channel from.
         channel (str): Name of the channel to read.
 
     Returns:
@@ -458,12 +461,12 @@ def get_channel(item, channel):
 
 
 def set_channel(item, channel, value):
-    """
+    """ Method to set the channel on an item.
 
     Args:
-        item (lxu.object.Item):
-        channel (str):
-        value (any):
+        item (lxu.object.Item): Item to set the channel on.
+        channel (str): Name of the channel to set.
+        value (any): Value to set the channel to.
     """
     if isinstance(value, str):
         # Strings can only be set in setup mode.
