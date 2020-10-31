@@ -38,15 +38,16 @@ class ScriptInputWidget(QPlainTextEdit):
         self.show_line_numbers = True
         self.tabs = tabs
         self.tab_value = "    "
-        # Font on Windows
-        self.font_size = 9
-        self.font_name = "Consolas"
-        self.font_fallback = "Arial"
         # Font on Mac
         if sys.platform == "darwin":
             self.font_size = 10
             self.font_name = "Menlo"
             self.font_fallback = "Andale Mono"
+        # Font on Windows
+        else:
+            self.font_size = 9
+            self.font_name = "Consolas"
+            self.font_fallback = "Arial"
         self.setSizePolicy(PySide.QtGui.QSizePolicy.Expanding, PySide.QtGui.QSizePolicy.Expanding)
 
         # Setup line numbers
@@ -64,7 +65,7 @@ class ScriptInputWidget(QPlainTextEdit):
         self.completer.setMaxVisibleItems(12)
         # Setup connections
         self.cursorPositionChanged.connect(self.highlightCurrentLine)
-        self.completer.activated.connect(self.insertCompletion)
+        self.completer.activated.connect(self.insert_completion)
         self.completer.highlighted.connect(self.completerHighlightChanged)
         self.blockCountChanged.connect(self.update_line_number_width)
         self.updateRequest.connect(self.update_line_number_area)
@@ -88,7 +89,6 @@ class ScriptInputWidget(QPlainTextEdit):
         Args:
             tabs (bool): If True, editor will use tabs instead of spaces.
         """
-        print("TABS", tabs)
         self.tabs = tabs
         self.tab_value = "\t" if self.tabs else "    "
 
@@ -238,7 +238,7 @@ class ScriptInputWidget(QPlainTextEdit):
             caret = self.textCursor()
             # If we're hitting enter, do completion
             if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
-                self.insertCompletion(self.current_completion)
+                self.insert_completion(self.current_completion)
                 self.current_completion = ""
                 self.completer.popup().hide()
                 self.completer_showing = False
@@ -277,9 +277,17 @@ class ScriptInputWidget(QPlainTextEdit):
                     self.completeTokenUnderCursor(token)
             return
 
-        if pressed_key == QtCore.Qt.Key_Tab:
-            self.insertPlainText(self.tab_value)
+        print(shift_toggled)
+        # Handle tab key
+        print(pressed_key)
+        if shift_toggled and pressed_key == QtCore.Qt.Key_Tab or pressed_key == 16777218:
+            print("decrease")
+            self.decreaseIndentationSelected()
             return
+
+        # if not shift_toggled and pressed_key == QtCore.Qt.Key_Tab:
+        #     self.insertPlainText(self.tab_value)
+        #     return
 
         # Add auto indent on enter if ':' is the last character of the previous line
         if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
@@ -330,12 +338,6 @@ class ScriptInputWidget(QPlainTextEdit):
             QtGui.QPlainTextEdit.keyPressEvent(self, event)
             return
 
-        # Now add tab key support
-        # if (ctrlToggled or shiftToggled) and keyBeingPressed == PySide.QtCore.Qt.Key_Tab :
-        if shift_toggled and pressed_key == QtCore.Qt.Key_Tab:
-            self.decreaseIndentationSelected()
-            return
-
         if not ctrl_toggled and not alt_toggled and not shift_toggled and \
                 pressed_key == QtCore.Qt.Key_Tab:
             # Get text cursor
@@ -348,8 +350,6 @@ class ScriptInputWidget(QPlainTextEdit):
 
             # If there's no selection
             col_num = caret.columnNumber()
-            pos_num = caret.position()
-
             allCode = self.toPlainText()
 
             # Make sure we have code in the editor.
@@ -361,7 +361,8 @@ class ScriptInputWidget(QPlainTextEdit):
                 if col_num < len(current_line):
                     # If there isn't a ')' directly to the right of the cursor add a tab
                     if current_line[col_num:col_num + 1] != ')':
-                        QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                        self.insertPlainText(self.tab_value)
+                        #QtGui.QPlainTextEdit.keyPressEvent(self, event)
                         return
                     # Else show the completer
                     else:
@@ -402,79 +403,78 @@ class ScriptInputWidget(QPlainTextEdit):
 
     def commentSelected(self):
 
-        tc = self.textCursor()
+        caret = self.textCursor()
 
         # Get selection stats
-        selStart = tc.selectionStart()
-        selEnd = tc.selectionEnd()
+        selection_start = caret.selectionStart()
+        selection_end = caret.selectionEnd()
 
         # Get selection split to lines
-        if selStart == selEnd:
-            selectedText = tc.block().text()
+        if selection_start == selection_end:
+            selected_text = caret.block().text()
         else:
-            selectedText = tc.selectedText()
+            selected_text = caret.selectedText()
 
-        selectedSplit = selectedText.splitlines()
-        if not selectedSplit:
+        selected_split = selected_text.splitlines()
+        if not selected_split:
             return
 
         # Are we commenting/uncommenting
-        if selectedSplit[0].startswith('#'):
-            mode = 'uncommenting'
+        if selected_split[0].startswith("#"):
+            mode = "uncommenting"
         else:
-            mode = 'commenting'
+            mode = "commenting"
 
-        newLines = []
-        alteredLinesCount = 0
-        for line in selectedSplit:
-            # If there is a '\t' at the start of the line, remove it
-            if mode == 'commenting':
-                newLines.append('#%s' % line)
-                alteredLinesCount += 1
+        new_lines = []
+        altered_lines_count = 0
+        for line in selected_split:
+            if mode == "commenting":
+                new_lines.append("#" + line)
+                altered_lines_count += 1
             else:
-                alteredLine = line.replace('#', '', 1)
-                alteredLinesCount += 1
-                newLines.append(alteredLine)
+                altered_line = line.replace("#", "", 1)
+                altered_lines_count += 1
+                new_lines.append(altered_line)
 
         # Combine all sections
-        newSelected = '\n'.join(newLines)
+        newSelected = "\n".join(new_lines)
 
         # Replace text
-        if selStart == selEnd:
+        if selection_start == selection_end:
             # Delete current block before inserting
-            tc.select(QtGui.QTextCursor.BlockUnderCursor)
-            tc.insertText('\n%s' % newSelected)
+            caret.select(QtGui.QTextCursor.BlockUnderCursor)
+            caret.insertText("\n" + newSelected)
         else:
-            tc.insertText(newSelected)
+            caret.insertText(newSelected)
 
-        # If there was no selection, just move cursor
-        if selStart == selEnd:
-            if mode == 'commenting':
-                tc.setPosition(selStart + 1)
+        # If there was no selection, just move the cursor to the start of the line.
+        if selection_start == selection_end:
+            if mode == "commenting":
+                caret.setPosition(selection_start + 1)
             else:
-                tc.setPosition(selStart - 1)
+                caret.setPosition(selection_start - 1)
         else:
-            if mode == 'commenting':
-                tc.setPosition(selStart)
-                tc.setPosition(selEnd + alteredLinesCount, PySide.QtGui.QTextCursor.KeepAnchor)
+            if mode == "commenting":
+                caret.setPosition(selection_start)
+                caret.setPosition(selection_end + altered_lines_count, QtGui.QTextCursor.KeepAnchor)
             else:
-                tc.setPosition(selStart)
-                tc.setPosition(selEnd - alteredLinesCount, PySide.QtGui.QTextCursor.KeepAnchor)
+                caret.setPosition(selection_start)
+                caret.setPosition(selection_end - altered_lines_count, QtGui.QTextCursor.KeepAnchor)
 
-        self.setTextCursor(tc)
+        self.setTextCursor(caret)
 
         return
 
     def increaseIndentationSelected(self):
 
-        tc = self.textCursor()
+        caret = self.textCursor()
 
         # Get selection stats
-        selStart = tc.selectionStart()
-        selEnd = tc.selectionEnd()
+        selStart = caret.selectionStart()
+        selEnd = caret.selectionEnd()
 
         # Get selection split to lines
-        selectedText = tc.selectedText()
+        selectedText = caret.selectedText()
         selectedSplit = selectedText.splitlines()
 
         # Add tab to start of lines
@@ -486,28 +486,27 @@ class ScriptInputWidget(QPlainTextEdit):
         newSelected = "\n".join(newLines)
 
         # Replace text
-        tc.insertText(newSelected)
+        caret.insertText(newSelected)
 
         # Reselect
-        tc.setPosition(selStart)
-        tc.setPosition(selEnd + (len(selectedSplit)), PySide.QtGui.QTextCursor.KeepAnchor)
-        self.setTextCursor(tc)
+        caret.setPosition(selStart)
+        caret.setPosition(selEnd + (len(selectedSplit)), PySide.QtGui.QTextCursor.KeepAnchor)
+        self.setTextCursor(caret)
         return
 
     def decreaseIndentationSelected(self):
 
-        tc = self.textCursor()
+        caret = self.textCursor()
 
         # Get selection stats
-        selStart = tc.selectionStart()
-        selEnd = tc.selectionEnd()
+        selStart = caret.selectionStart()
+        selEnd = caret.selectionEnd()
 
         # Get selection split to lines
         if selStart == selEnd:
-            selectedText = tc.block().text()
+            selectedText = caret.block().text()
         else:
-            selectedText = tc.selectedText()
-
+            selectedText = caret.selectedText()
         selectedSplit = selectedText.splitlines()
 
         # Remove tab from start of lines
@@ -516,7 +515,7 @@ class ScriptInputWidget(QPlainTextEdit):
         for line in selectedSplit:
 
             # If there is a '\t' at the start of the line, remove it
-            if len(line):
+            if len(line) and line.startswith(self.tab_value):
                 alteredLine = line[len(self.tab_value):]
                 alteredLinesCount += 1
                 newLines.append(alteredLine)
@@ -530,97 +529,92 @@ class ScriptInputWidget(QPlainTextEdit):
         # Replace text
         if selStart == selEnd:
             # Delete current block before inserting
-            tc.select(QtGui.QTextCursor.BlockUnderCursor)
-            tc.insertText("\n" + newSelected)
+            caret.select(QtGui.QTextCursor.BlockUnderCursor)
+            caret.insertText("\n" + newSelected)
             return
-        tc.insertText(newSelected)
+        caret.insertText(newSelected)
 
         # Reselect
-        tc.setPosition(selStart)
-        tc.setPosition(selEnd - alteredLinesCount, QtGui.QTextCursor.KeepAnchor)
-        self.setTextCursor(tc)
+        caret.setPosition(selStart)
+        caret.setPosition(selEnd - alteredLinesCount, QtGui.QTextCursor.KeepAnchor)
+        self.setTextCursor(caret)
 
         return
 
     def completionsForToken(self, token):
+        """Gets a list of modules that a token represents.
 
-        swapDict = {'pointObj': 'lxu.object.Point.', 'polyObj': 'lxu.object.Polygon.',
-                    'mapObj': 'lxu.object.MeshMap.',
-                    'pointVisitorObj': 'hyPythonMeshOp.pyMopPointVisitor.',
-                    'polyVisitorObj': 'hyPythonMeshOp.pyMopPolyVisitor.',
-                    'mapVisitorObj': 'hyPythonMeshOp.pyMopMapVisitor.',
-                    'visitorObj': 'hyPythonMeshOp.pyMopVisitor.',
-                    'meshObj': 'lxu.object.Mesh.', 'meshList': '__builtin__.list.',
-                    'curveList': '__builtin__.list.',
-                    'particleList': '__builtin__.list.', 'userChannels': '__builtin__.dict.',
-                    'storageObj': 'lx.object.storage.',
-                    'Vector3': 'modo.mathutils.Vector3.', 'scene': 'lxu.object.Scene.',
-                    'MOP_Ident': 'lx.object.Item.',
-                    'MOP_Item': 'modo.Item.', 'falloffList': '__builtin__.list.',
-                    'utils': 'pymop.utils.'}
+        Args:
+            token (str): The token to search with.
 
-        def findModules(searchString):
-            sysModules = sys.modules
-            globalModules = globals()
-            allModules = dict(sysModules, **globalModules)
-            allKeys = list(set(globals().keys() + sys.modules.keys()))
-            allKeysSorted = [x for x in sorted(set(allKeys))]
+        Returns:
+            matchedModules (list): List of found modules.
+        """
+        swap_dict = {'pointObj': 'lxu.object.Point.', 'polyObj': 'lxu.object.Polygon.',
+                     'mapObj': 'lxu.object.MeshMap.', 'meshObj': 'lxu.object.Mesh.',
+                     'pointVisitorObj': 'pymop_operator.pyMopPointVisitor.',
+                     'polyVisitorObj': 'pymop_operator.pyMopPolyVisitor.',
+                     'mapVisitorObj': 'pymop_operator.pyMopMapVisitor.',
+                     'visitorObj': 'pymop_operator.pyMopVisitor.',
+                     'meshList': '__builtin__.list.', 'curveList': '__builtin__.list.',
+                     'particleList': '__builtin__.list.', 'userChannels': '__builtin__.dict.',
+                     'storageObj': 'lx.object.storage.', 'Vector3': 'modo.mathutils.Vector3.',
+                     "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
+                     'scene': 'lxu.object.Scene.', 'MOP_Ident': 'lx.object.Item.',
+                     'MOP_Item': 'modo.Item.', 'falloffList': '__builtin__.list.',
+                     'utils': 'pymop.utils.', "MESH_SRV": "lxu.service.Mesh.",
+                     "SCENE_SRV": "lxu.service.Scene."}
 
-            if searchString == '':
-                matching = []
-                for x in allModules:
-                    if x.startswith(searchString):
-                        matching.append(x)
-                return matching
+        def findModules(module_token):
+            # Make sure we have a string
+            if not isinstance(module_token, str):
+                return []
+            if module_token == "":
+                # if nothing to search for, show everything :)
+                return dict(sys.modules, **globals())
             else:
-                try:
-                    if searchString in sys.modules:
-                        return dir(sys.modules['%s' % searchString])
-                    elif searchString in globals():
-                        return dir(globals()['%s' % searchString])
-                    else:
-                        return []
-                except:
-                    return None
+                # Check if search is in modules
+                found_module = sys.modules.get(module_token, [])
+                if not found_module:
+                    # If not found in modules check globals.
+                    found_module = globals().get(module_token, [])
+                return dir(found_module) if found_module else found_module
 
         # if a tabbed item is predefined swap it out with it's defined class
-        tokenSplit = token.split('.')[0]
-        if tokenSplit in swapDict:
-            completerText = token.replace(tokenSplit + '.', swapDict[tokenSplit])
+        token_split = token.split(".")[0]
+        if token_split in swap_dict:
+            completerText = token.replace(token_split + ".", swap_dict[token_split])
         else:
             completerText = token
 
-        # print completerText
-
+        comp_split = completerText.split(".")
         # Get text before last dot
-        moduleSearchString = '.'.join(completerText.split('.')[:-1])
-
+        module_search = ".".join(comp_split[:-1])
         # Get text after last dot
-        fragmentSearchString = completerText.split('.')[-1] if completerText.split('.')[
-                                                                   -1] != moduleSearchString else ''
+        fragment_search = comp_split[-1] if comp_split[-1] != module_search else ""
 
         # Get all the modules that match module search string
-        allModules = findModules(moduleSearchString)
+        allModules = findModules(module_search)
 
         # If no modules found, do a dir
         if not allModules:
-            if len(moduleSearchString.split('.')) == 1:
-                matchedModules = []
+            module_split = module_search.split(".")
+            if len(module_split) == 1:
+                matched_modules = []
             else:
                 try:
-                    trimmedModuleSearchString = '.'.join(moduleSearchString.split('.')[:-1])
-
-                    matchedModules = [x for x in dir(getattr(sys.modules[trimmedModuleSearchString],
-                                                             moduleSearchString.split('.')[-1])) if
-                                      '__' not in x and x.startswith(fragmentSearchString)]
+                    trimmed_module_search = '.'.join(module_split[:-1])
+                    module_dir = dir(getattr(sys.modules[trimmed_module_search], module_split[-1]))
+                    matched_modules = [
+                        x for x in module_dir if '__' not in x and x.startswith(fragment_search)]
                 except:
-                    matchedModules = []
+                    matched_modules = []
         else:
-            matchedModules = [x for x in allModules if
-                              '__' not in x and x.startswith(fragmentSearchString)]
+            matched_modules = [
+                x for x in allModules if '__' not in x and x.startswith(fragment_search)]
 
         # If no modules were found, do a dir on the actual object using eval()
-        if not matchedModules:
+        if not matched_modules:
             # Obtain the script editor execution model as name space to search in
             # Admittedly, finding it by name might not be optimal but I don't know another way.
 
@@ -654,18 +648,18 @@ class ScriptInputWidget(QPlainTextEdit):
                             return []
 
                 # For safety measures, don't evaluate when string contains brackets
-                has_brackets = ')' in moduleSearchString or ']' in moduleSearchString
+                has_brackets = ')' in module_search or ']' in module_search
                 foundPythonObject = None
                 if not has_brackets:
                     try:
-                        foundPythonObject = eval("mod.%s" % moduleSearchString)
+                        foundPythonObject = eval(".".join(("mod", module_search)))
                     except (AttributeError, SyntaxError):
                         pass
                     if foundPythonObject:
-                        matchedModules = [x for x in dir(foundPythonObject) if
-                                          '__' not in x and x.startswith(fragmentSearchString)]
+                        matched_modules = [x for x in dir(foundPythonObject) if
+                                           '__' not in x and x.startswith(fragment_search)]
 
-        return matchedModules
+        return matched_modules
 
     def completeTokenUnderCursor(self, token):
 
@@ -694,7 +688,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
         # Make it visible
         if len(completionList) == 1:
-            self.insertCompletion(completionList[0])
+            self.insert_completion(completionList[0])
         else:
             rect = self.cursorRect()
             rect.setWidth(self.completer.popup().sizeHintForColumn(
@@ -703,7 +697,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
         return
 
-    def insertCompletion(self, completion):
+    def insert_completion(self, completion):
         if completion:
             token = self.completer.completionPrefix()
             if len(token.split('.')) == 0:
@@ -742,11 +736,11 @@ class PythonHighlighter(QSyntaxHighlighter):
         # super(PythonHighlighter, self).__init__(parent)
 
         self.preDefs = [
-            'pointObj', 'polyObj', 'mapObj', 'meshObj', 'meshList',
-            'curveList', 'userChannels', 'particleList', 'Time',
-            'pointVisitorObj', 'polyVisitorObj', 'mapVisitorObj',
-            'visitorObj', 'Vector3', 'mode', 'scene',
-            'MOP_Ident', 'MOP_Item', 'falloffList', 'utils'
+            "pointObj", "polyObj", "mapObj", 'meshObj', 'meshList',
+            'curveList', 'userChannels', 'particleList', 'Time', "MESH_SRV", "SCENE_SRV"
+            'pointVisitorObj', 'polyVisitorObj', 'mapVisitorObj' "lxifc"
+            'visitorObj', 'Vector3', "Matrix3", "Matrix4", 'mode', 'scene',
+            'MOP_Ident', 'MOP_Item', 'falloffList', "utils", "lx", "lxu"
         ]
 
         # preDefined Functions
