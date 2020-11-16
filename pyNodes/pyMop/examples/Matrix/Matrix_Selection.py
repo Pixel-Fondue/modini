@@ -10,10 +10,10 @@ pntIndex = pointVis.pointIndex
 
 # Loop over all points and multiply them by the matrix.
 for pInd in pntIndex:
-	pointObj.SelectByIndex(pInd)
-	# Get the current point position
-	pPos = pointObj.Pos()
-	# Multiply with Matrix to move points
-	nPos = transMat.MultiplyVector(pPos)
-	# Set the new point positions
-	pointObj.SetPos(nPos)
+    pointObj.SelectByIndex(pInd)
+    # Get the current point position
+    pPos = pointObj.Pos()
+    # Multiply with Matrix to move points
+    nPos = transMat.MultiplyVector(pPos)
+    # Set the new point positions
+    pointObj.SetPos(nPos)

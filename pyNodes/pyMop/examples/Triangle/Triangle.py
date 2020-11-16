@@ -1,6 +1,6 @@
 # Build Storage for point data
 points_storage = lx.object.storage()
-points_storage.setType('p')
+points_storage.setType("p")
 
 # Create New Points (pointObj already defined)
 pointID_1 = pointObj.New((1, 0, 0))

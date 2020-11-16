@@ -704,6 +704,8 @@ class pyMeshOperation(lxifc.MeshOperation):
                     lx.out("\n".join(tracebackMsg))
 
                     # prep Error tag
+                    #utils.set_tag(MOP_Item, tag="ERRO", value=tracebackInt)
+                    # If editor is open highlight the line.
                     utils.set_line(MOP_Item.Ident(), tracebackInt)
                 except:
                     lx.out(traceback.format_exc())

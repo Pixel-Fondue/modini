@@ -349,6 +349,7 @@ def set_line(item_name, line):
         item_name (str): The ident of the current node.
         line (int): The line number to set the error.
     """
+    print("setting line", line)
     lx.command("PythonMeshOpEditor.SetLine", meshOpID=item_name, lineID=line)
 
 
@@ -366,7 +367,7 @@ def set_tag(item, tag, value):
     if item:
         tagID = lxu.lxID4(tag)
         tag = lx.object.StringTag(item)
-        tag.Set(tagID, value)
+        tag.Set(tagID, str(value))
 
 
 def get_tag(item, tag):

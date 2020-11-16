@@ -29,7 +29,7 @@ class PyMopEditorCommand(lxu.command.BasicCommand):
         pyMop = utils.get_selected_mop()
         if pyMop:
             # Find modo's main window (Windows specific?)
-            modoMain = gui.GetMainWindow()
+            modoMain = gui.get_main_window()
             # Check to see if the editor window already exists
             editor = gui.get_editor_window(pyMop.UniqueName())
             if editor:

@@ -76,11 +76,11 @@ class ScriptInputWidget(QPlainTextEdit):
     def set_font_size(self):
         """Updates the size of the font in the editor window."""
         self.editor.setStyleSheet(
-            Styles.TEXT_EDITOR.format(EDITOR_BKGND_COLOR.name(), self.font_size, self.font_name,
+            Styles.CODE_EDITOR.format(EDITOR_BKGND_COLOR.name(), self.font_size, self.font_name,
                                       self.font_fallback, TEXT_COLOR.name()))
         if self.show_line_numbers and self.line_number_area:
             self.line_number_area.setStyleSheet(
-                Styles.TEXT_EDITOR.format(LINE_EDITOR_BKGND_COLOR.name(), self.font_size,
+                Styles.CODE_EDITOR.format(LINE_EDITOR_BKGND_COLOR.name(), self.font_size,
                                           self.font_name, self.font_fallback, TEXT_COLOR.name()))
 
     def set_tabs(self, tabs):
@@ -194,7 +194,7 @@ class ScriptInputWidget(QPlainTextEdit):
     def highlightErrorLine(self):
         """Override: Formats the properties for any error lines."""
         extraSelections = []
-
+        print(self.show_error)
         if self.show_error and not self.isReadOnly():
             if self.error_line != 0:
                 selection = QtGui.QTextEdit.ExtraSelection()
@@ -211,6 +211,8 @@ class ScriptInputWidget(QPlainTextEdit):
                 selection.cursor = cursor
                 selection.cursor.clearSelection()
                 extraSelections.append(selection)
+
+                print("highlighting extra")
 
         self.setExtraSelections(extraSelections)
 
@@ -274,20 +276,13 @@ class ScriptInputWidget(QPlainTextEdit):
                     token = current_line.split(" ")[-1]
                     if "(" in token:
                         token = token.split("(")[-1]
-                    self.completeTokenUnderCursor(token)
+                    self.complete_token_under_cursor(token)
             return
 
-        print(shift_toggled)
         # Handle tab key
-        print(pressed_key)
         if shift_toggled and pressed_key == QtCore.Qt.Key_Tab or pressed_key == 16777218:
-            print("decrease")
-            self.decreaseIndentationSelected()
+            self.decrease_indentation_selected()
             return
-
-        # if not shift_toggled and pressed_key == QtCore.Qt.Key_Tab:
-        #     self.insertPlainText(self.tab_value)
-        #     return
 
         # Add auto indent on enter if ':' is the last character of the previous line
         if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
@@ -321,16 +316,16 @@ class ScriptInputWidget(QPlainTextEdit):
 
         # Add support for increasing/decreasing indentation on selected
         if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketLeft:
-            self.decreaseIndentationSelected()
+            self.decrease_indentation_selected()
             return
 
         if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketRight:
-            self.increaseIndentationSelected()
+            self.increase_indentation_selected()
             return
 
         # Add support for commenting out selected code
         if ctrl_toggled and pressed_key == PySide.QtCore.Qt.Key_Slash:
-            self.commentSelected()
+            self.comment_selected()
             return
 
         # Add support for copy/paste
@@ -345,7 +340,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
             # If there is a selection, increase the indentation and return
             if caret.hasSelection():
-                self.increaseIndentationSelected()
+                self.increase_indentation_selected()
                 return
 
             # If there's no selection
@@ -369,7 +364,7 @@ class ScriptInputWidget(QPlainTextEdit):
                         token = current_line[:col_num].split(" ")[-1]
                         if "(" in token:
                             token = token.split("(")[-1]
-                        self.completeTokenUnderCursor(token)
+                        self.complete_token_under_cursor(token)
                         return
 
                 # If you are at the end of the line,
@@ -383,7 +378,7 @@ class ScriptInputWidget(QPlainTextEdit):
                     token = current_line.split(" ")[-1]
                     if "(" in token:
                         token = token.split("(")[-1]
-                    self.completeTokenUnderCursor(token)
+                    self.complete_token_under_cursor(token)
                     return
 
             # ...else just add in a tab
@@ -395,13 +390,7 @@ class ScriptInputWidget(QPlainTextEdit):
         QtGui.QPlainTextEdit.keyPressEvent(self, event)
         return
 
-    def insertIndent(self, tc):
-        print("INDENT", tc)
-        tc.beginEditBlock()
-        tc.insertText(self.tab_value)
-        tc.endEditBlock
-
-    def commentSelected(self):
+    def comment_selected(self):
 
         caret = self.textCursor()
 
@@ -413,7 +402,7 @@ class ScriptInputWidget(QPlainTextEdit):
         if selection_start == selection_end:
             selected_text = caret.block().text()
         else:
-            selected_text = caret.selectedText()
+            selected_text = caret.selected_text()
 
         selected_split = selected_text.splitlines()
         if not selected_split:
@@ -465,7 +454,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
         return
 
-    def increaseIndentationSelected(self):
+    def increase_indentation_selected(self):
 
         caret = self.textCursor()
 
@@ -474,7 +463,7 @@ class ScriptInputWidget(QPlainTextEdit):
         selEnd = caret.selectionEnd()
 
         # Get selection split to lines
-        selectedText = caret.selectedText()
+        selectedText = caret.selected_text()
         selectedSplit = selectedText.splitlines()
 
         # Add tab to start of lines
@@ -494,7 +483,7 @@ class ScriptInputWidget(QPlainTextEdit):
         self.setTextCursor(caret)
         return
 
-    def decreaseIndentationSelected(self):
+    def decrease_indentation_selected(self):
 
         caret = self.textCursor()
 
@@ -506,7 +495,7 @@ class ScriptInputWidget(QPlainTextEdit):
         if selStart == selEnd:
             selectedText = caret.block().text()
         else:
-            selectedText = caret.selectedText()
+            selectedText = caret.selected_text()
         selectedSplit = selectedText.splitlines()
 
         # Remove tab from start of lines
@@ -541,7 +530,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
         return
 
-    def completionsForToken(self, token):
+    def completions_for_token(self, token):
         """Gets a list of modules that a token represents.
 
         Args:
@@ -550,19 +539,19 @@ class ScriptInputWidget(QPlainTextEdit):
         Returns:
             matchedModules (list): List of found modules.
         """
-        swap_dict = {'pointObj': 'lxu.object.Point.', 'polyObj': 'lxu.object.Polygon.',
-                     'mapObj': 'lxu.object.MeshMap.', 'meshObj': 'lxu.object.Mesh.',
-                     'pointVisitorObj': 'pymop_operator.pyMopPointVisitor.',
-                     'polyVisitorObj': 'pymop_operator.pyMopPolyVisitor.',
-                     'mapVisitorObj': 'pymop_operator.pyMopMapVisitor.',
-                     'visitorObj': 'pymop_operator.pyMopVisitor.',
-                     'meshList': '__builtin__.list.', 'curveList': '__builtin__.list.',
-                     'particleList': '__builtin__.list.', 'userChannels': '__builtin__.dict.',
-                     'storageObj': 'lx.object.storage.', 'Vector3': 'modo.mathutils.Vector3.',
+        swap_dict = {"pointObj": "lxu.object.Point.", "polyObj": "lxu.object.Polygon.",
+                     "mapObj": "lxu.object.MeshMap.", "meshObj": "lxu.object.Mesh.",
+                     "pointVisitorObj": "pymop_operator.pyMopPointVisitor.",
+                     "polyVisitorObj": "pymop_operator.pyMopPolyVisitor.",
+                     "mapVisitorObj": "pymop_operator.pyMopMapVisitor.",
+                     "visitorObj": "pymop_operator.pyMopVisitor.",
+                     "meshList": "__builtin__.list.", "curveList": "__builtin__.list.",
+                     "particleList": "__builtin__.list.", "userChannels": "__builtin__.dict.",
+                     "storageObj": "lx.object.storage.", "Vector3": "modo.mathutils.Vector3.",
                      "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
-                     'scene': 'lxu.object.Scene.', 'MOP_Ident': 'lx.object.Item.',
-                     'MOP_Item': 'modo.Item.', 'falloffList': '__builtin__.list.',
-                     'utils': 'pymop.utils.', "MESH_SRV": "lxu.service.Mesh.",
+                     "scene": "lxu.object.Scene.", "MOP_Ident": "lx.object.Item.",
+                     "MOP_Item": "modo.Item.", "falloffList": "__builtin__.list.",
+                     "utils": "pymop.utils.", "MESH_SRV": "lxu.service.Mesh.",
                      "SCENE_SRV": "lxu.service.Scene."}
 
         def findModules(module_token):
@@ -661,14 +650,12 @@ class ScriptInputWidget(QPlainTextEdit):
 
         return matched_modules
 
-    def completeTokenUnderCursor(self, token):
+    def complete_token_under_cursor(self, token):
 
         # Clean token
         token = token.lstrip().rstrip()
 
-        completionList = self.completionsForToken(token)
-        # print completionList[0]
-        # completionList.append('pointObj')
+        completionList = self.completions_for_token(token)
         if len(completionList) == 0:
             return
 
@@ -713,16 +700,15 @@ class ScriptInputWidget(QPlainTextEdit):
     def completerHighlightChanged(self, highlighted):
         self.current_completion = highlighted
 
-    def getErrorLineFromTraceback(self, tracebackStr):
-        finalLine = None
-        for line in tracebackStr.split('\n'):
-            if 'File "<string>", line' in line:
-                finalLine = line
-        if finalLine == None:
+    def get_traceback_line_error(self, tracebackStr):
+        final_line = None
+        for line in tracebackStr.split("\n"):
+            if "File \"<string>\", line" in line:
+                final_line = line
+        if final_line is None:
             return 0
         try:
-            errorLine = finalLine.split(',')[1].split(' ')[2]
-            return errorLine
+            return final_line.split(",")[1].split(" ")[2]
         except:
             return 0
 
@@ -733,48 +719,46 @@ class PythonHighlighter(QSyntaxHighlighter):
 
     def __init__(self, document, parent=None):
         QSyntaxHighlighter.__init__(self, document)
-        # super(PythonHighlighter, self).__init__(parent)
 
         self.preDefs = [
-            "pointObj", "polyObj", "mapObj", 'meshObj', 'meshList',
-            'curveList', 'userChannels', 'particleList', 'Time', "MESH_SRV", "SCENE_SRV"
-            'pointVisitorObj', 'polyVisitorObj', 'mapVisitorObj' "lxifc"
-            'visitorObj', 'Vector3', "Matrix3", "Matrix4", 'mode', 'scene',
-            'MOP_Ident', 'MOP_Item', 'falloffList', "utils", "lx", "lxu"
+            "pointObj", "polyObj", "mapObj", "meshObj", "meshList",
+            "curveList", "userChannels", "particleList", "Time", "MESH_SRV", "SCENE_SRV"
+            "pointVisitorObj", "polyVisitorObj", "mapVisitorObj", 'Vector3', "Matrix3", "Matrix4",
+            "mode", "scene", "MOP_Ident", "MOP_Item", "falloffList", "utils", "lx", "lxu",
         ]
 
         # preDefined Functions
-        self.preFunk = ['setStorage', 'storageObj', 'userVectorChannels',
-                        'getIdent', 'remap', 'invertXform', 'makeTransform',
-                        'listToMat', 'quatslerp', 'MatrixToList', 'lerpf',
+        self.preFunk = ["setStorage", "storageObj", "userVectorChannels",
+                        "getIdent", "remap", "invertXform", "makeTransform",
+                        "listToMat", "quatslerp", "MatrixToList", "lerpf",
                         ]
 
         # Python keywords
         self.keywords = [
-            'and', 'assert', 'break', 'class', 'continue', 'def',
-            'del', 'elif', 'else', 'except', 'exec', 'finally',
-            'for', 'from', 'global', 'if', 'import', 'in',
-            'is', 'lambda', 'not', 'or', 'pass', 'print',
-            'raise', 'return', 'try', 'while', 'yield',
-            'None', 'True', 'False',
+            "and", "assert", "break", "class", "continue", "def",
+            "del", "elif", "else", "except", "exec", "finally",
+            "for", "from", "global", "if", "import", "in",
+            "is", "lambda", "not", "or", "pass", "print",
+            "raise", "return", "try", "while", "yield",
+            "None", "True", "False",
         ]
 
         # Python operators
         self.operators = [
-            '=',
+            "=",
             # Comparison
-            '==', '!=', '<', '<=', '>', '>=',
+            "==", "!=", "<", "<=", ">", ">=",
             # Arithmetic
-            '\+', '-', '\*', '/', '//', '\%', '\*\*',
+            r"\+", "-", r"\*", "/", "//", r"\%", r"\*\*",
             # In-place
-            '\+=', '-=', '\*=', '/=', '\%=',
+            r"\+=", "-=", r"\*=", "/=", r"\%=",
             # Bitwise
-            '\^', '\|', '\&', '\~', '>>', '<<',
+            r"\^", r"\|", r"\&", r"\~", ">>", "<<",
         ]
 
         # Python braces
         self.braces = [
-            '\{', '\}', '\(', '\)', '\[', '\]',
+            r"\{", r"\}", r"\(", r"\)", r"\[", r"\]",
         ]
         # tabs and spaces
         self.tabSpaces = ['\\t', ' ']
@@ -783,18 +767,22 @@ class PythonHighlighter(QSyntaxHighlighter):
         self.makeRules()
 
     def highlightBlock(self, text):
-        # Apply syntax highlighting to the given block of text.
-        self.selectedText = text
+        """Override: Apply syntax highlighting to the given block of text.
+
+        Args:
+            text (str): TExt from the given block.
+        """
+        self.selected_text = text
         # Do other syntax formatting
-        for expression, nth, format in self.rules:
-            index = expression.indexIn(text, 0)
+        for exp, flag, style in self.rules:
+            index = exp.indexIn(text, 0)
 
             while index >= 0:
                 # We actually want the index of the nth match
-                index = expression.pos(nth)
-                length = len(expression.cap(nth))
-                self.setFormat(index, length, format)
-                index = expression.indexIn(text, index + length)
+                index = exp.pos(flag)
+                length = len(exp.cap(flag))
+                self.setFormat(index, length, style)
+                index = exp.indexIn(text, index + length)
 
         self.setCurrentBlockState(0)
 
@@ -803,7 +791,7 @@ class PythonHighlighter(QSyntaxHighlighter):
         if not in_multiline:
             in_multiline = self.match_multiline(text, *self.tri_double)
 
-    def format(self, color, style='', name=None):
+    def format(self, color, style="", name=None):
         # Return a QTextCharFormat with the given attributes.
         if name:
             _color = PySide.QtGui.QColor()
@@ -813,31 +801,39 @@ class PythonHighlighter(QSyntaxHighlighter):
 
         _format = PySide.QtGui.QTextCharFormat()
         _format.setForeground(_color)
-        if 'bold' in style:
+        if "bold" in style:
             _format.setFontWeight(PySide.QtGui.QFont.Bold)
-        if 'italic' in style:
+        if "italic" in style:
             _format.setFontItalic(True)
 
         return _format
 
-    def getUserColor(self, colorType):
-        cv = lx.eval('user.value {pyMop.%s} ?' % (colorType)).split(' ')
-        cv = [float(cv[0]), float(cv[1]), float(cv[2])]
-        return QColor(int(cv[0] * 255), int(cv[1] * 255), int(cv[2] * 255));
+    def get_user_color(self, color_type):
+        """Gets the color from the user value.
+
+        Args:
+            color_type (str): Keyword of the color to get.
+
+        Returns:
+            (QColor): PySide color of the user value.
+        """
+        cv = lx.eval("user.value {pyMop.%s} ?" % color_type).split(" ")
+        return QColor(*[int(float(c) * 255) for c in cv])
 
     def getStyles(self):
+        """Formats all user defined colors into self.STYLES."""
         self.STYLES = {
-            'keyword': self.format(self.getUserColor('keyword'), 'bold'),
-            'operator': self.format(self.getUserColor('operator')),
-            'brace': self.format(self.getUserColor('brace')	),
-            'def'		:	self.format( self.getUserColor('def')  		 , 'bold'),
-            'class'	:	self.format( self.getUserColor('class')		 , 'bold'),
-            'string'	:	self.format( self.getUserColor('string')		),
-            'string2'	:	self.format( self.getUserColor('string2')	),
-            'comment'	:	self.format( self.getUserColor('comment') , 'italic'),
-            'self'		:	self.format( self.getUserColor('self')		 , 'italic'),
-            'predef'	:	self.format( self.getUserColor('predef')	),
-            'numbers'	:	self.format( self.getUserColor('numbers')	)
+            "keyword": self.format(self.get_user_color("keyword"), "bold"),
+            "operator": self.format(self.get_user_color("operator")),
+            "brace": self.format(self.get_user_color("brace")),
+            "def": self.format(self.get_user_color("def"), "bold"),
+            "class": self.format(self.get_user_color("class"), "bold"),
+            "string": self.format(self.get_user_color("string")),
+            "string2": self.format(self.get_user_color("string2")),
+            "comment": self.format(self.get_user_color("comment"), "italic"),
+            "self": self.format(self.get_user_color("self"), "italic"),
+            "predef": self.format(self.get_user_color("predef")),
+            "numbers": self.format(self.get_user_color("numbers"))
         }
 
     def makeRules(self):
@@ -845,41 +841,41 @@ class PythonHighlighter(QSyntaxHighlighter):
         self.getStyles()
 
         # Multi-line strings (expression, flag, style)
-        self.tri_single = (QRegExp("'''"), 1, self.STYLES['string2'])
-        self.tri_double = (QRegExp('"""'), 2, self.STYLES['string2'])
+        self.tri_single = (QRegExp("'''"), 1, self.STYLES["string2"])
+        self.tri_double = (QRegExp('"""'), 2, self.STYLES["string2"])
 
         rules = []
 
         # Keyword, operator, and brace rules
-        rules += [(r'\b%s\b' % w, 0, self.STYLES['keyword']) for w in self.keywords]
-        rules += [(r'\b%s\b' % w, 0, self.STYLES['predef']) for w in self.preDefs]
-        rules += [(r'\b%s\b' % w, 0, self.STYLES['def']) for w in self.preFunk]
-        rules += [(r'%s' % o, 0, self.STYLES['operator']) for o in self.operators]
-        rules += [(r'%s' % o, 0, self.STYLES['comment']) for o in self.tabSpaces]
-        rules += [(r'%s' % b, 0, self.STYLES['brace']) for b in self.braces]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["keyword"]) for w in self.keywords]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["predef"]) for w in self.preDefs]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.preFunk]
+        rules += [(r"%s" % o, 0, self.STYLES["operator"]) for o in self.operators]
+        rules += [(r"%s" % o, 0, self.STYLES["comment"]) for o in self.tabSpaces]
+        rules += [(r"%s" % b, 0, self.STYLES["brace"]) for b in self.braces]
 
         # All other rules
         rules += [
             # 'self'
-            (r'\bself\b', 0, self.STYLES['self']),
+            (r"\bself\b", 0, self.STYLES["self"]),
 
             # Double-quoted string, possibly containing escape sequences
-            (r'"[^"\\]*(\\.[^"\\]*)*"', 0, self.STYLES['string']),
+            (r'"[^"\\]*(\\.[^"\\]*)*"', 0, self.STYLES["string"]),
             # Single-quoted string, possibly containing escape sequences
-            (r"'[^'\\]*(\\.[^'\\]*)*'", 0, self.STYLES['string']),
+            (r"'[^'\\]*(\\.[^'\\]*)*'", 0, self.STYLES["string"]),
 
             # 'def' followed by an identifier
-            (r'\bdef\b\s*(\w+)', 1, self.STYLES['def']),
+            (r"\bdef\b\s*(\w+)", 1, self.STYLES["def"]),
             # 'class' followed by an identifier
-            (r'\bclass\b\s*(\w+)', 1, self.STYLES['class']),
+            (r"\bclass\b\s*(\w+)", 1, self.STYLES["class"]),
 
             # From '#' until a newline
-            (r'#[^\n]*', 0, self.STYLES['comment']),
+            (r"#[^\n]*", 0, self.STYLES["comment"]),
 
             # Numeric literals
-            (r'\b[+-]?[0-9]+[lL]?\b', 0, self.STYLES['numbers']),
-            (r'\b[+-]?0[xX][0-9A-Fa-f]+[lL]?\b', 0, self.STYLES['numbers']),
-            (r'\b[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b', 0, self.STYLES['numbers']),
+            (r"\b[+-]?[0-9]+[lL]?\b", 0, self.STYLES["numbers"]),
+            (r"\b[+-]?0[xX][0-9A-Fa-f]+[lL]?\b", 0, self.STYLES["numbers"]),
+            (r"\b[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b", 0, self.STYLES["numbers"]),
         ]
 
         # Build a QRegExp for each pattern
@@ -928,15 +924,16 @@ class PythonHighlighter(QSyntaxHighlighter):
 
 # line Numbers
 class LineNumberArea(PySide.QtGui.QWidget):
-    def __init__(self, scriptInputWidget, parent=None):
+    def __init__(self, script_input_widget, parent=None):
         super(LineNumberArea, self).__init__(parent)
 
-        self._scriptInputWidget = scriptInputWidget
-        self.setStyleSheet("text-align: center; background-color: %s;" % LINE_EDITOR_BKGND_COLOR)
+        self._scriptInputWidget = script_input_widget
+        self.setStyleSheet("text-align: center; "
+                           "background-color: %s;" % LINE_EDITOR_BKGND_COLOR)
 
-    def sizeHint(self) :
+    def sizeHint(self):
         return PySide.QtCore.QSize(self._scriptInputWidget.line_number_width(), 0)
 
-    def paintEvent(self, event) :
+    def paintEvent(self, event):
         self._scriptInputWidget.line_number_paint_event(event)
         return
