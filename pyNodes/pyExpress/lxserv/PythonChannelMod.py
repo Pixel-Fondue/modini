@@ -73,11 +73,10 @@ class SchematicMeshInputs(lxifc.SchematicConnection):
 
     def schm_ItemFlags(self, item):
 
-        item = lx.object.Item(item)
+        item = lxu.object.Item(item)
 
         if item.Type() == self.scn_svc.ItemTypeLookup(SERVER_NAME):
             return lx.symbol.fSCON_ORDERED
-
         else:
             return 0
 
@@ -86,7 +85,7 @@ class SchematicMeshInputs(lxifc.SchematicConnection):
         mesh_type = self.scn_svc.ItemTypeLookup(lx.symbol.sITYPE_MESH)
         item_from = lx.object.Item(item_from)
 
-        if item_from.TestType(mesh_type) == True:
+        if item_from.TestType(mesh_type):
             return True
 
         return False
@@ -104,6 +103,7 @@ class pyChanModPackage(lxifc.Package, lxifc.ChannelUI):
         self.meta = meta
         self.printNames = False
         self.chan_increment = 0
+        self.item = None
         self.bypassList = ['meshOpObj', 'enable', 'selectionType', 'pythonCode', 'pythonExecute',
                            'useWorldXfrm', iATTR_EXEC, 'draw']
 
@@ -113,7 +113,7 @@ class pyChanModPackage(lxifc.Package, lxifc.ChannelUI):
 
         # Add toggle to enable/disable
         self.addChan.NewChannel(iATTR_EXEC, lx.symbol.sTYPE_BOOLEAN)
-        self.addChan.SetDefault(0, 0)
+        self.addChan.SetDefault(0.0, 0)
 
         self.addChan.NewChannel(iATTR_OUT, lx.symbol.sTYPE_FLOAT)
         self.addChan.SetDefault(0.0, 0)
@@ -124,45 +124,44 @@ class pyChanModPackage(lxifc.Package, lxifc.ChannelUI):
     def pkg_Attach(self):
         return Instance()
 
-    def cui_Enabled(self, channelName, msg, item, chanRead):
-        # self.logSystem.out("chan enabled")
-        lxItem = lx.object.Item(item)
-        modoItem = modo.Item(lxItem)
-
-        if modoItem.id not in self.meta.WorkingItems:
-            self.meta.WorkingItems.append(modoItem.id)
-
     def cui_UIHints(self, name, cHints):
-        print name
         # Bypass channel if in bypass list
-        if name not in self.bypassList:
-            # self.logSystem.out('ChannelName: '+name)
-            # Get  UIHints object
-            hints = lx.object.UIHints(cHints)
+        hints = lx.object.UIHints(cHints)
+        print(name, "TestChannel", iATTR_OUT)
+        if name in ["TestChannel"]:
+            hints.ChannelFlags(lx.symbol.fUIHINTCHAN_INPUT_ONLY | lx.symbol.fUIHINTCHAN_SUGGESTED)
 
-            # Set Input values for each input
-            if name in self.meta.InputList:
-                hints.ChannelFlags(
-                    lx.symbol.fUIHINTCHAN_INPUT_ONLY | lx.symbol.fUIHINTCHAN_SUGGESTED)
-            # Set Output values for each output
-            elif name in self.meta.OutputList:
-                hints.ChannelFlags(
-                    lx.symbol.fUIHINTCHAN_OUTPUT_ONLY | lx.symbol.fUIHINTCHAN_SUGGESTED)
+        if name in [iATTR_OUT]:
+            hints.ChannelFlags(lx.symbol.fUIHINTCHAN_OUTPUT_ONLY | lx.symbol.fUIHINTCHAN_SUGGESTED)
 
-            if len(self.meta.PopList) > 0:
-                self.meta.PopList.pop()
-        # self.logSystem.out(self.meta.PopList.pop())
-
-        if len(self.meta.PopList) == 0:
-            # Reset list
-            self.meta.PopList = self.meta.ChannelList[:]
+        # if False and name not in self.bypassList:
+        #     # self.logSystem.out('ChannelName: '+name)
+        #     # Get  UIHints object
+        #     hints = lx.object.UIHints(cHints)
+        #
+        #     # Set Input values for each input
+        #     if name in self.meta.InputList:
+        #         hints.ChannelFlags(
+        #             lx.symbol.fUIHINTCHAN_INPUT_ONLY | lx.symbol.fUIHINTCHAN_SUGGESTED)
+        #     # Set Output values for each output
+        #     elif name in self.meta.OutputList:
+        #         hints.ChannelFlags(
+        #             lx.symbol.fUIHINTCHAN_OUTPUT_ONLY | lx.symbol.fUIHINTCHAN_SUGGESTED)
+        #
+        #     if len(self.meta.PopList) > 0:
+        #         self.meta.PopList.pop()
+        # # self.logSystem.out(self.meta.PopList.pop())
+        #
+        # if len(self.meta.PopList) == 0:
+        #     # Reset list
+        #     self.meta.PopList = self.meta.ChannelList[:]
 
 
 class pyChanModModifier(lxifc.Modifier):
 
     def __init__(self, item, eval, meta):
         # Initialize Dynamic Attributes into the modifier
-        lxu.attributes.DynamicAttributes.__init__(self)
+        #lxu.attributes.DynamicAttributes.__init__(self)
 
         self.logSystem = ExpressLog()
         self.outputLog = self.logSystem.out
@@ -188,48 +187,29 @@ class pyChanModModifier(lxifc.Modifier):
         self._eval = lx.object.Evaluation(eval)
         self.eval = eval
         self._item = item
-        self.item = lx.object.Item(item)
+        self.item = lxu.object.Item(item)
         self._time_index = self._eval.ReadTime()
         self._scene = self.item.Context()
 
         # Tag information
-        self.MOD_Ident = self.item.Ident()
-        self.MOD_Item = modo.Item(self.MOD_Ident)
-        if not self.MOD_Item.hasTag('DESC'):  # Tag: CODE
-            tagID = lxu.lxID4('DESC')
-            tag = lx.object.StringTag(self.MOD_Item)
-            tag.Set(tagID, '')
-        if not self.MOD_Item.hasTag('ERRO'):
-            tagErrorID = lxu.lxID4('ERRO')
-            tagError = lx.object.StringTag(self.MOD_Item)
-            tagError.Set(tagErrorID, str(0))
-        if not self.MOD_Item.hasTag('UOUT'):
-            tagOutID = lxu.lxID4('UOUT')
-            tagOut = lx.object.StringTag(self.MOD_Item)
-            tagOut.Set(tagOutID, '')
-        else:
-            self.userOuts = self.MOD_Item.readTag('UOUT').split(',')
+        self.check_tags()
+
+        self.userOuts = self.get_tag("UOUT")
+        if self.userOuts:
             # Clear the meta output list
             self.meta.OutputList = []
             for userOut in self.userOuts:
                 if userOut not in self.meta.OutputList:
                     self.meta.OutputList.append(userOut)
-
-            self.meta.OutputDict[self.MOD_Item.id] = self.userOuts
-
-        if not self.MOD_Item.hasTag('UINP'):
-            tagInID = lxu.lxID4('UINP')
-            tagIn = lx.object.StringTag(self.MOD_Item)
-            tagIn.Set(tagInID, '')
-        else:
-            self.userIns = self.MOD_Item.readTag('UINP').split(',')
+            self.meta.OutputDict[self.item.Ident()] = self.userOuts
+        self.userIns = self.get_tag("UINP")
+        if self.userIns:
             # Clear the meta input class
             self.meta.InputList = []
             for userIn in self.userIns:
                 if userIn not in self.meta.InputList:
                     self.meta.InputList.append(userIn)
-
-            self.meta.InputDict[self.MOD_Item.id] = self.userIns
+            self.meta.InputDict[self.item.Ident()] = self.userIns
 
         # Mesh inputs
         self.meshCount = 0
@@ -243,12 +223,12 @@ class pyChanModModifier(lxifc.Modifier):
 
         # Schematic mesh inputs
         self.meshGraphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM_MESH_GRAPH))
-        for meshGraphID in xrange(self.meshGraphs.RevCount(item)):
+        for meshGraphID in range(self.meshGraphs.RevCount(item)):
             # get mesh graph
             meshGraph = self.meshGraphs.RevByIndex(item, meshGraphID)
             # add the meshGraphs index to a list
-            meshIndexAppend(self._eval.AddChannelName(meshGraph, lx.symbol.sICHAN_MESH_MESH,
-                                                      lx.symbol.fECHAN_READ))
+            meshIndexAppend(self._eval.AddChannelName(
+                meshGraph, lx.symbol.sICHAN_MESH_MESH, lx.symbol.fECHAN_READ))
             # Increment mesh count
             self.meshCount += 1
 
@@ -256,7 +236,8 @@ class pyChanModModifier(lxifc.Modifier):
         # 'pythonExecute',
         bypassList = ['meshOpObj', 'enable', 'selectionType', 'pythonCode', 'pythonExecute',
                       'useWorldXfrm', iATTR_EXEC, 'draw']
-        for chanID in xrange(self.item.ChannelCount()):
+
+        for chanID in range(self.item.ChannelCount()):
             chanSymbol = self.item.ChannelEvalType(chanID)
             chanName = self.item.ChannelName(chanID)
             chanType = self.item.ChannelType(chanID)
@@ -297,7 +278,7 @@ class pyChanModModifier(lxifc.Modifier):
 
     def mod_Test(self, item, index):
         # Check to see if any channels have been added/removed
-        lxObject = lx.object.Item(item)
+        lxObject = lxu.object.Item(item)
         stayedTheSame = True
 
         if self.meshGraphs.RevCount(item) != self.meshCount:
@@ -308,9 +289,9 @@ class pyChanModModifier(lxifc.Modifier):
     def mod_Evaluate(self):
         # Evaluate Graphs
         self.mod_EvalGraphs()
-        self.logSystem.out("Evaluating")
+        #self.logSystem.out("Evaluating")
+        print("Evaluating")
         execPython = ""
-
         # Set Local Variables
         setOutput = self.setOutput
         # pyFloatOut = self._output_index
@@ -321,16 +302,15 @@ class pyChanModModifier(lxifc.Modifier):
         userChannels = self.channelDict
         userVectorChannels = self.userVectorChannels
         out = self.logSystem.out
-        MOD_Item = self.MOD_Item
         remap = self.remap
 
         # Get the python code
-        if not MOD_Item.hasTag("DESC"):
+        if self.item.GetTag("DESC") is None:
             tagID = lxu.lxID4("DESC")
-            tag = lx.object.StringTag(MOD_Item)
+            tag = lx.object.StringTag(self.item)
             tag.Set(tagID, "")
         else:
-            execPython = MOD_Item.readTag("DESC")
+            execPython = self.item.GetTag("DESC")
 
         # Get Value
         isEnabled = self._attr.GetInt(self._enableOp_index)
@@ -344,11 +324,10 @@ class pyChanModModifier(lxifc.Modifier):
                     exec execPython  # in myDict
                     # Reset Error line
                     try:
-                        self.setLine(self.MOD_Item.name, 0)
+                        self.setLine(self.item.UniqueName(), 0)
                     except:
                         self.logSystem.out("setLine Error")
                 except:
-
                     try:
                         ErrLine = False
                         tracebackLine = ""
@@ -367,14 +346,16 @@ class pyChanModModifier(lxifc.Modifier):
                                 tracebackMsg.append(line)
 
                         self.logSystem.out(
-                            'Error in ' + tracebackLine + ' on "' + self.MOD_Item.name + '"',
+                            'Error in ' + tracebackLine + ' on "' + self.item.Ident() + '"',
                             MSG_ERROR)
                         self.logSystem.out('\n'.join(tracebackMsg), MSG_ERROR)
 
                         # prep Error tag
-                        self.setLine(self.MOD_Item.name, tracebackInt)
+                        self.setLine(self.item.Ident(), tracebackInt)
                     except:
                         pass
+        else:
+            self.setOutput("pyFloatOut", 8)
 
     def setLine(self, itemName, line):
         tops = PySide.QtGui.QApplication.topLevelWidgets()
@@ -390,11 +371,19 @@ class pyChanModModifier(lxifc.Modifier):
                     editor.error_line = int(line)
                     editor.highlightErrorLine()
 
-    def TagOutputs(self, *args):
-        pass
+    def TagOutputs(self, outputs_list):
+        output_data = ",".join(outputs_list)
 
-    def TagInputs(self, *args):
-        pass
+        tagID = lxu.lxID4("UOUT")
+        tag = lx.object.StringTag(self.item)
+        tag.Set(tagID, str(output_data))
+
+    def TagInputs(self, inputs_list):
+        output_data = ",".join(inputs_list)
+
+        tagID = lxu.lxID4("UINP")
+        tag = lx.object.StringTag(self.item)
+        tag.Set(tagID, str(output_data))
 
     def remap(self, value, to_min, to_max, from_min, from_max, clamp=False, invert=False):
         if clamp:
@@ -415,7 +404,6 @@ class pyChanModModifier(lxifc.Modifier):
             return my_value
 
     def setOutput(self, output, value):
-
         # Check if channel exists in the dictionary
         if output in self.outputDict:
 
@@ -465,6 +453,26 @@ class pyChanModModifier(lxifc.Modifier):
             # outputDict[Name] = Channel index, Channel Type
             self.outputDict[outChan[2]] = [outChan[0], outChan[3]]
 
+    def check_tags(self):
+        """Method to make sure that the necessary tags exist on the item.
+        """
+        # Iterate over necessary tags and create them if they don't exist.
+        for tag in ["ERRO", "DESC", "UINP", "UOUT"]:
+            tag_id = lxu.lxID4(tag)
+            if self.item.GetTag(tag_id) is None:
+                tag = lx.object.StringTag(self.item)
+                tag.Set(tag_id, "")
+
+    def get_tag(self, tag):
+        """ Method to get the tag from an item.
+
+        Args:
+            tag (str): The name of the tag to set.
+        """
+        tagID = lxu.lxID4(tag)
+        tag = lx.object.StringTag(self.item)
+        return tag.Get(tagID)
+
 
 class pyChanServer(lxifc.EvalModifier):
     # This provides methods for creating modifier instances which operate on specific channels.
@@ -496,7 +504,7 @@ class pyChanServer(lxifc.EvalModifier):
         # Set the meta item
         #self.meta.current_item = item.Ident()
         #print "Eval_Next"
-        print "order", lx.object.Item(item).Ident()
+        print "order", lxu.object.Item(item).UniqueName()
         return item, 0
 
     def eval_Alloc(self, item, index, eval):

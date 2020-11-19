@@ -327,9 +327,6 @@ def check_tags(item):
 
     Args:
         item (lxu.object.Item): THe item to check tags on.
-
-    Returns:
-        None
     """
     # Get encoded tags
     erro_tag = lxu.lxID4("ERRO")

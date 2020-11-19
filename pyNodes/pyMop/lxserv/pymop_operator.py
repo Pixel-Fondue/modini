@@ -825,22 +825,22 @@ class pyMopModifier(lxifc.Modifier):
                 self.particle_cnt += 1
 
         # User Channels
-        bypassList = ["meshOpObj", "enable", "selectionType", "pythonCode", "pythonExecute",
+        bypass_list = ["meshOpObj", "enable", "selectionType", "pythonCode", "pythonExecute",
                       "useWorldXfrm"]
         # get the meshOp item and loop through all channels
         lx_object = lx.object.Item(item)
-        for chanID in range(lx_object.ChannelCount()):
-            chanSymbol = lx_object.ChannelEvalType(chanID)
-            chanName = lx_object.ChannelName(chanID)
-            chanType = lx_object.ChannelType(chanID)
+        for chan_id in range(lx_object.ChannelCount()):
+            chan_symbol = lx_object.ChannelEvalType(chan_id)
+            chan_name = lx_object.ChannelName(chan_id)
+            chan_type = lx_object.ChannelType(chan_id)
             try:
-                chanStorage = lx_object.ChannelStorageType(chanID)
+                chan_storage = lx_object.ChannelStorageType(chan_id)
             except:
-                chanStorage = None
+                chan_storage = None
 
-            if chanName not in bypassList:
-                chan_index = self._add(item, chanName, READ)
-                u_chan_idx_app([chan_index, chanSymbol, chanName, chanStorage, chanType])
+            if chan_name not in bypass_list:
+                chan_index = self._add(item, chan_name, READ)
+                u_chan_idx_app([chan_index, chan_symbol, chan_name, chan_storage, chan_type])
 
             # Increment channel count
             self.chan_cnt += 1
