@@ -9,7 +9,7 @@ def LookAt(aim, up):
 # Initialize pointVisitor
 pointVis = pointVisitorObj(pointObj, 'pass', 'pass')
 pointObj.Enumerate(0, pointVis, 0)
-pntIndex = pointVis.pointIndex
+pntIndex = pointVis.point_idx
 # Get input Curves
 curveBase = curveList[0].ByIndex(0)
 curveTarg = curveList[1].ByIndex(0)

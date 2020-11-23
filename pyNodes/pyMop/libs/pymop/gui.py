@@ -16,11 +16,11 @@ utils.QT_APP = QtGui.QApplication.instance()
 
 
 def get_main_window():
-    """ Hacky method to loop over all QT windows and pick the main window to set as a parent.
+    """Hacky method to loop over all QT windows and pick the main window to set as a parent.
 
     Notes:
         We should only need to do this once since the main window will never change. In this case we
-        can store modo's main window and then call it later.
+        can store Modo's main window and then call it later.
 
     Returns:
         top (QMainWindow): MODO's core window
@@ -29,13 +29,13 @@ def get_main_window():
     if utils.MODO_MAIN:
         return utils.MODO_MAIN
 
-    # Iterate over each top level widget and return the one that matches modo's main window title.
+    # Iterate over each top level widget and return the one that matches Modo's main window title.
     for top in utils.QT_APP.topLevelWidgets():
         # Double check to make sure there is no parent.
         if top.parentWidget() is None:
             # Get the windows title to compare against.
             if '- modo' in top.windowTitle().lower():
-                # High chance this is the main modo window so lets set the lx module and return it.
+                # High chance this is the main Modo window so lets set the lx module and return it.
                 utils.MODO_MAIN = top
                 return utils.MODO_MAIN
 
@@ -47,16 +47,22 @@ def get_editor_window(name):
         name (str): The name of the window to get.
 
     Returns:
-        (pyMopEditorGUI): The Editor window.
+        (PyMopEditorGUI): The Editor window.
     """
-    for top in utils.QT_APP.topLevelWidgets():
-        if top.windowTitle() == "PyMOp Editor: " + name:
-            child = top.children()[2]
-            childCnt = len(child.children())
-            if childCnt > 1:
-                return child.children()[1]
-            elif childCnt == 1:
-                return child.children()[0]
+    editor = utils.EDITORS.get(name)
+    if not editor:
+        for top in utils.QT_APP.topLevelWidgets():
+            if top.windowTitle() == "PyMOp Editor: " + name:
+                editor = top
+                utils.EDITORS[name] = top
+    # TODO: get editor child by name
+    if editor:
+        child = editor.children()[2]
+        child_cnt = len(child.children())
+        if child_cnt > 1:
+            return child.children()[1]
+        elif child_cnt == 1:
+            return child.children()[0]
 
 
 def set_editor_error(name, line):
@@ -72,13 +78,13 @@ def set_editor_error(name, line):
     editor.highlightErrorLine()
 
 
-class pyMopHelpGUI(QtGui.QMainWindow):
+class PyMopHelpGUI(QtGui.QMainWindow):
     """ The help window that will open when the user selects Help>Syntax in the menubar of the
         editor window.
     """
 
     def __init__(self, parent=None):
-        super(pyMopHelpGUI, self).__init__(parent)
+        super(PyMopHelpGUI, self).__init__(parent)
         self.help_text = ""
 
         editor_base = QtGui.QWidget()
@@ -136,7 +142,7 @@ class pyMopHelpGUI(QtGui.QMainWindow):
             self.help_text = help_file.read()
 
 
-class pyMopEditorGUI(QtGui.QMainWindow):
+class PyMopEditorGUI(QtGui.QMainWindow):
     """ The main window of the PyMop editor. """
 
     def __init__(self, mop_item, parent=None):
@@ -146,7 +152,7 @@ class pyMopEditorGUI(QtGui.QMainWindow):
             mop_item (lxu.object.Item): The item who's script we are editing.
             parent (QWidget): The parent window to make sure the window stays up front.
         """
-        super(pyMopEditorGUI, self).__init__(parent)
+        super(PyMopEditorGUI, self).__init__(parent)
         self.parent = parent
 
         # Setup window info
@@ -208,6 +214,7 @@ class pyMopEditorGUI(QtGui.QMainWindow):
 
         # Make input widget and set focus
         self.text_edit = ScriptInputWidget(self, parent=self, tabs=False)
+        self.text_edit.setObjectName("code_editor")
         self.text_edit.setTabStopWidth(28)
         self.text_edit.setUndoRedoEnabled(True)
         self.text_edit.setFocusPolicy(PySide.QtCore.Qt.StrongFocus)
@@ -237,13 +244,6 @@ class pyMopEditorGUI(QtGui.QMainWindow):
 
         # Generate the Menu
         self.build_menu()
-        self.setMenuBar(self.menu_bar)
-        # Mac Specific for menu. Since mac is goofy with menu bars we want to make sure that the
-        # menu is ont eh window and not at the top of the monitor. Silly mac :)
-        if sys.platform == "darwin":
-            self.menu_bar.setNativeMenuBar(False)
-        else:
-            self.menu_bar.setNativeMenuBar(True)
 
         # Position window
         self.move(500, 200)
@@ -270,7 +270,7 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         """
         print(repr(test_edit.toPlainText()))
 
-    def setStatus(self, status):
+    def set_status(self, status):
         if status == "modified" and self.current_status != "modified":
             self.text_edit.setProperty("code", "modified")
         elif status == "saved" and self.current_status != "saved":
@@ -288,9 +288,9 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         """ Method to clear the text out of the TextDocument."""
         self.text_document.setPlainText("")
 
-    def showSyntaxWindow(self):
+    def show_syntax_window(self):
         """ Method to open the Help window."""
-        pyMopHelpGUI(parent=self)
+        PyMopHelpGUI(parent=self)
 
     def changed_text(self):
         """ Method to update the outline of the TextDocument to show if the document has been
@@ -298,11 +298,11 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         """
         if self.has_init_text:
             if self.text_document.toPlainText() == self.init_text:
-                self.setStatus("load")
+                self.set_status("load")
             else:
-                self.setStatus("modified")
+                self.set_status("modified")
         else:
-            self.setStatus("saved")
+            self.set_status("saved")
             self.has_init_text = True
         self.update()
 
@@ -389,20 +389,20 @@ class pyMopEditorGUI(QtGui.QMainWindow):
                     # Get All Files/Folders in example
                     for ex_root, ex_dirs, ex_files in os.walk(ex_directory):
                         for name in ex_files:
-                            namePath = os.path.join(ex_root, name)
-                            ex_file_paths_app(namePath)
+                            name_path = os.path.join(ex_root, name)
+                            ex_file_paths_app(name_path)
                             # Add file and replace any \ characters with / for index.xml format.
-                            ex_file_app(namePath.split(ex_sep)[1].replace("\\", "/"))
+                            ex_file_app(name_path.split(ex_sep)[1].replace("\\", "/"))
 
                     # Generate Index Data
                     install_msg = "Package will be available after you re-open the pyMop Editor."
-                    indexData = self.make_index(sel_example, ex_files_list, install_msg)
+                    index_data = self.make_index(sel_example, ex_files_list, install_msg)
 
                     # Since an lpk file is just a zip file containing all files and an index.xml
                     # file. We will write our files directly to a zip file.
                     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
                         # Write out the index.xml file so that the lpk knows how to unpack
-                        lpk.writestr("index.xml", indexData)
+                        lpk.writestr("index.xml", index_data)
                         # Iterate over each file that was in the example directory and write it into
                         # the zip file.
                         for index_id, ex_file in enumerate(ex_file_paths):
@@ -414,40 +414,40 @@ class pyMopEditorGUI(QtGui.QMainWindow):
                                                ("Package", "Zip"), ("Package File", "Zip File"),
                                                ext=("lpk", "zip"))
             if lpk_path:
-                lpkFile = os.path.basename(lpk_path)
-                lpkName = os.path.splitext(lpkFile)[0]
-                lpkCode = lpkName + ".py"
-                lpkScene = lpkName + ".lxo"
-                lpkDir = os.path.dirname(lpkFile)
+                lpk_file = os.path.basename(lpk_path)
+                lpk_name = os.path.splitext(lpk_file)[0]
+                lpk_code = lpk_name + ".py"
+                lpk_scene = lpk_name + ".lxo"
+                lpk_dir = os.path.dirname(lpk_file)
 
                 install_msg = "Package will be available after you re-open the pyMop Editor."
 
                 if export_type == "code":
                     # Generate Index Data
-                    indexData = self.make_index(lpkName, lpkCode, install_msg)
+                    index_data = self.make_index(lpk_name, lpk_code, install_msg)
 
-                    # Write Package
+                    # Write Package into compressed file.
                     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
-                        lpk.writestr("index.xml", indexData)
-                        lpk.writestr(lpkName + ".py", self.text_document.toPlainText())
+                        lpk.writestr("index.xml", index_data)
+                        lpk.writestr(lpk_name + ".py", self.text_document.toPlainText())
 
                 elif export_type == "scene":
                     # Generate Index Data
-                    indexData = self.make_index(lpkName, (lpkCode, lpkScene), install_msg)
+                    index_data = self.make_index(lpk_name, (lpk_code, lpk_scene), install_msg)
 
                     # Save Scene
-                    sceneFile = os.path.join(lpkDir, lpkScene)
+                    sceneFile = os.path.join(lpk_dir, lpk_scene)
                     lx.command("scene.saveAs", filename=sceneFile, format="$LXOB", export=False)
 
                     # Since an lpk file is just a zip file containing all files and an index.xml
                     # file. We will write our files directly to a zip file.
                     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
                         # Write out the index.xml file so that the lpk knows how to unpack
-                        lpk.writestr("index.xml", indexData)
+                        lpk.writestr("index.xml", index_data)
                         # Write out the code into a .py file
-                        lpk.writestr(lpkCode, self.text_document.toPlainText())
+                        lpk.writestr(lpk_code, self.text_document.toPlainText())
                         # Write out the scene file
-                        lpk.write(sceneFile, lpkScene)
+                        lpk.write(sceneFile, lpk_scene)
 
                     # Delete Temp Scene File
                     os.remove(sceneFile)
@@ -468,20 +468,20 @@ class pyMopEditorGUI(QtGui.QMainWindow):
             example_dir = os.path.join(self.example_folder, name)
 
             # Check to see if the directory exists and make it if it doesnt.
-            exExists = os.path.exists(example_dir)
-            if not exExists:
+            example_exists = os.path.exists(example_dir)
+            if not example_exists:
                 os.makedirs(example_dir)
 
             if save_type == "code":
                 # Save Code
-                codeFile = os.path.join(example_dir, (name + ".py"))
-                with open(codeFile, "w") as exCode:
+                code_file = os.path.join(example_dir, (name + ".py"))
+                with open(code_file, "w") as exCode:
                     exCode.write(code)
 
             elif save_type == "scene":
                 # Save Code
-                codeFile = os.path.join(example_dir, (name + ".py"))
-                with open(codeFile, "w") as exCode:
+                code_file = os.path.join(example_dir, (name + ".py"))
+                with open(code_file, "w") as exCode:
                     exCode.write(code)
                 # Save Scene
                 scene_file = os.path.join(example_dir, (name + ".lxo"))
@@ -517,7 +517,7 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         lx.command(SERVER_NAME + ".SetCode", meshOpID=self.mop_item.Ident(),
                    pythonCode=note.toPlainText())
         # Set the outline of the editor to show the code is saved.
-        self.setStatus("saved")
+        self.set_status("saved")
 
     def build_menu(self):
         """ Method to handle the dynamic menu for all the examples in the directory."""
@@ -644,10 +644,19 @@ class pyMopEditorGUI(QtGui.QMainWindow):
         self.action_tabs_spaces.triggered.connect(lambda: self.show_tabs_spaces())
         self.action_use_tabs.toggled.connect(lambda check: self.text_edit.set_tabs(check))
         self.action_chan_update.triggered.connect(lambda: self.update_py_mop())
-        action_syntax.triggered.connect(lambda: self.showSyntaxWindow())
+        action_syntax.triggered.connect(lambda: self.show_syntax_window())
 
         action_export_code.triggered.connect(lambda: self.save_example("code"))
         action_export_scene.triggered.connect(lambda: self.save_example("scene"))
         action_pack_code.triggered.connect(lambda: self.export_package("code"))
         action_pack_scene.triggered.connect(lambda: self.export_package("scene"))
         action_pack_example.triggered.connect(lambda: self.export_package("example"))
+
+        # Set the menubar
+        self.setMenuBar(self.menu_bar)
+        # Mac Specific for menu. Since mac is goofy with menu bars we want to make sure that the
+        # menu is ont eh window and not at the top of the monitor. Silly mac :)
+        if sys.platform == "darwin":
+            self.menu_bar.setNativeMenuBar(False)
+        else:
+            self.menu_bar.setNativeMenuBar(True)

@@ -1,0 +1,142 @@
+import lxifc
+
+
+class PyMopPointVisitor(lxifc.Visitor):
+    """Visitor object that is set up for iterating over an lx.object.Point object. For each point
+        in the mesh or selection, vis_Evaluate() gets called.
+    """
+
+    def __init__(self, point, init_extra=None, eval_extra=None):
+        """ Prepare the visitor prior to iteration.
+
+        Args:
+            point (lx.object.Point): The point object to iterate over.
+            init_extra (str): The extra attributes to initialize.
+            eval_extra (str): The extra attributes to evaluate.
+        """
+        self.eval_extra = eval_extra
+        self.point = point
+        self.point_count = 0
+        self.point_idx = []
+        self.point_id = []
+        if init_extra:
+            # If extra data is coming in, lets evaluate it as if it was written here.
+            exec init_extra
+
+    def vis_Evaluate(self):
+        """This method evaluates for every incoming visit. For this case for every point in the
+            point object.
+        """
+        # Get the index of the current point
+        point_idx = self.point.Index()
+        # Get the index of the current point (Unique)
+        point_id = self.point.ID()
+        self.point_count += 1
+        self.point_idx.append(point_idx)
+        self.point_id.append(point_id)
+        if self.eval_extra:
+            # If extra data is coming in, lets evaluate as if it was written here.
+            exec self.eval_extra
+
+
+class PyMopPolyVisitor(lxifc.Visitor):
+    """ Visitor object that is set up for iterating over an lx.object.Polygon object. For each poly
+        in the item or selection, vis_Evaluate() gets called.
+    """
+
+    def __init__(self, poly, init_extra=None, eval_extra=None):
+        """ Prepare the visitor prior to iteration.
+
+        Args:
+            poly (lx.object.Polygon): The point object to iterate over.
+            init_extra (str): The extra attributes to initialize.
+            eval_extra (str): The extra attributes to evaluate.
+        """
+        self.eval_extra = eval_extra
+        self.poly = poly
+        self.poly_count = 0
+        self.poly_idx = []
+        self.poly_id = []
+        if init_extra:
+            # If extra data is coming in, lets evaluate as if it was written here.
+            exec init_extra
+
+    def vis_Evaluate(self):
+        """ This method evaluates for every incoming visit. For this case for every polygon in the
+            polygon object.
+        """
+        # Get the index of the current polygon
+        poly_idx = self.poly.Index()
+        # Get the ID of the current polygon (Unique)
+        poly_id = self.poly.ID()
+        self.poly_count += 1
+        self.poly_idx.append(poly_idx)
+        self.poly_id.append(poly_id)
+        if self.eval_extra:
+            # If extra data is coming in, lets evaluate as if it was written here.
+            exec self.eval_extra
+
+
+class PyMopMapVisitor(lxifc.Visitor):
+    """ Visitor object that is set up for iterating over an lx.object.MeshMap object. For each map
+        on the item, vis_Evaluate() gets called.
+    """
+
+    def __init__(self, map_item, init_extra=None, eval_extra=None):
+        """ Prepare the visitor prior to iteration.
+
+        Args:
+            map_item (lx.object.MeshMap): The map object to iterate over.
+            init_extra (str): The extra attributes to initialize.
+            eval_extra (str): The extra attributes to evaluate.
+        """
+        self.eval_extra = eval_extra
+        self.map = map_item
+        self.map_count = 0
+        self.map_name = []
+        self.map_id = []
+        self.map_type = []
+        if init_extra:
+            # If extra data is coming in, lets evaluate as if it was written here.
+            exec init_extra
+
+    def vis_Evaluate(self):
+        """ This method evaluates for every incoming visit. For this case for every map in the
+            map object.
+        """
+        # Get the type of the current map
+        map_type = self.map.Type()
+        # Get the ID of the current map (unique)
+        map_id = self.map.ID()
+        # Get the name of the current map
+        map_name = self.map.Name()
+        self.map_count += 1
+        self.map_name.append(map_name)
+        self.map_type.append(map_type)
+        self.map_id.append(map_id)
+        if self.eval_extra:
+            # If extra data is coming in, lets evaluate as if it was written here.
+            exec self.eval_extra
+
+
+class PyMopVisitor(lxifc.Visitor):
+    def __init__(self, item, init_extra=None, eval_extra=None):
+        """ Generic visitor object that is set up for iterating over any lx.object that contains an
+        iterator. For each item in the iterator, vis_Evaluate() gets called.
+
+        Args:
+            item lx.object.Item: The item in which the iteration is occurring.
+            init_extra (str): The extra attributes to initialize.
+            eval_extra (str): The extra attributes to evaluate.
+        """
+        self.item = item
+        self.eval_extra = eval_extra
+        if init_extra:
+            exec init_extra
+
+    def vis_Evaluate(self):
+        """ This method evaluates for every incoming visit. For this case for every item in the
+            objects iterator.
+        """
+        if self.eval_extra:
+            exec self.eval_extra

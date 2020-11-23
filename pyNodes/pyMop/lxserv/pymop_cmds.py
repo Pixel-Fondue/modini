@@ -4,7 +4,6 @@ import lxu
 
 from pymop import gui
 from pymop import utils
-from modo import Item
 
 SERVER_NAME = "PythonMeshOpEditor"
 
@@ -26,18 +25,17 @@ class PyMopEditorCommand(lxu.command.BasicCommand):
 
     def basic_Execute(self, msg, flags):
         # Select the last selected item of pyMeshOp type
-        pyMop = utils.get_selected_mop()
-        if pyMop:
-            # Find modo's main window (Windows specific?)
-            modoMain = gui.get_main_window()
+        py_mop = utils.get_selected_mop()
+        if py_mop:
+            # Find Modo's main window (Windows specific?)
+            modo_main = gui.get_main_window()
             # Check to see if the editor window already exists
-            editor = gui.get_editor_window(pyMop.UniqueName())
+            editor = gui.get_editor_window(py_mop.UniqueName())
             if editor:
                 # close window so that we can create a fresh one
                 editor.close()
-
             # Create a new editor and store it in the lx module.
-            lx.pyMopWindow = gui.pyMopEditorGUI(pyMop, modoMain)
+            lx.pyMopWindow = gui.PyMopEditorGUI(py_mop, modo_main)
 
 
 class ResetPyMopColors(lxu.command.BasicCommand):
@@ -89,10 +87,10 @@ class SetPythonCode(lxu.command.BasicCommand):
 
     def basic_Execute(self, msg, flags):
         if self.dyna_IsSet(0) and self.dyna_IsSet(1):
-            itemID = self.dyna_String(0, 0)
+            item_id = self.dyna_String(0, 0)
             code = self.dyna_String(1, 0)
 
-            item = utils.get_scene_item(itemID)
+            item = utils.get_scene_item(item_id)
             # Save the code into the DESC tag.
             utils.set_tag(item, tag="DESC", value=code)
             # update MeshOp
@@ -119,10 +117,10 @@ class SetErrorLine(lxu.command.BasicCommand):
     def basic_Execute(self, msg, flags):
         # Make sure both variables are set.
         if self.dyna_IsSet(0) and self.dyna_IsSet(1):
-            itemID = self.dyna_String(0, 0)
+            item_id = self.dyna_String(0, 0)
             line = self.dyna_String(1, 0)
 
-            item = utils.get_scene_item(itemID)
+            item = utils.get_scene_item(item_id)
             gui.set_editor_error(item.UniqueName(), line)
 
 

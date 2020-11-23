@@ -17,6 +17,7 @@ ITEM_SEL = lxu.select.ItemSelection()
 # Global values
 QT_APP = None
 MODO_MAIN = None
+EDITORS = {}
 PYMOP_TYPE = None
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 IDENTITY = ((1.0, 0.0, 0.0, 0.0),

@@ -6,7 +6,7 @@ transMat = userChannels.get('TransformMat')
 # Initialize pointVisitor
 pointVis = pointVisitorObj(pointObj, 'pass', 'pass')
 pointObj.Enumerate(mode, pointVis, 0)
-pntIndex = pointVis.pointIndex
+pntIndex = pointVis.point_idx
 
 # Loop over all points and multiply them by the matrix.
 for pInd in pntIndex:
