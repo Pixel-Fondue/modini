@@ -1,11 +1,46 @@
 # python
 import lx
 import lxu
+import lxifc
 
 from pymop import gui
 from pymop import utils
 
 SERVER_NAME = "PythonMeshOpEditor"
+
+
+class PyMopSessionListener(lxifc.SessionListener):
+    """ The session listener provides information about application startup and shutdown.
+        A "session" is defined as the time the app is running, from when it starts to when it exits.
+    """
+
+    def __init__(self):
+        svc_listen = lx.service.Listener()
+        svc_listen.AddListener(self)
+
+    def sesl_SystemReady(self):
+        """ This is called after any startup commands have executed, and just before the application
+            main loop starts, and indicates that the application is fully initialized and ready.
+        """
+        print("PyMop Bootup")
+
+    def sesl_CheckQuitUI(self, aborted):
+        """This is called when the app's UI is told to quit.
+
+        Notes:
+            This runs usually because the user tried to close the main window or chose Quit from
+            the system menu. Most importantly, the main window is still open at this time, and
+            the listener can open dialogs and is able to abort the quit by returning LXe_FALSE.
+
+        Returns:
+            (bool): True is modo can shutdown or false if you want to hijack the shutdown.
+        """
+        # Make sure all of our windows are closed.
+        for top in utils.QT_APP.topLevelWidgets():
+            if top.windowTitle().startswith("PyMOp Editor"):
+                top.close()
+        print("PyMop Shutdown")
+        return lx.result.OK
 
 
 class PyMopEditorCommand(lxu.command.BasicCommand):
@@ -29,13 +64,18 @@ class PyMopEditorCommand(lxu.command.BasicCommand):
         if py_mop:
             # Find Modo's main window (Windows specific?)
             modo_main = gui.get_main_window()
+            name = py_mop.UniqueName()
+            ident = py_mop.Ident()
             # Check to see if the editor window already exists
-            editor = gui.get_editor_window(py_mop.UniqueName())
+            editor = gui.get_editor_window(name, ident)
             if editor:
                 # close window so that we can create a fresh one
-                editor.close()
-            # Create a new editor and store it in the lx module.
-            lx.pyMopWindow = gui.PyMopEditorGUI(py_mop, modo_main)
+                editor.raise_()
+                # If the items name has changed, update the window
+                editor.setWindowTitle("PyMOp Editor: {}".format(name))
+            else:
+                # Create a new editor.
+                gui.PyMopEditorGUI(py_mop, modo_main, ident)
 
 
 class ResetPyMopColors(lxu.command.BasicCommand):
@@ -128,3 +168,6 @@ lx.bless(PyMopEditorCommand, SERVER_NAME)
 lx.bless(SetPythonCode, (SERVER_NAME + ".SetCode"))
 lx.bless(SetErrorLine, (SERVER_NAME + ".SetLine"))
 lx.bless(ResetPyMopColors, (SERVER_NAME + ".ResetColor"))
+
+# Initialize the listener to close any windows
+scene_close_listener = PyMopSessionListener()

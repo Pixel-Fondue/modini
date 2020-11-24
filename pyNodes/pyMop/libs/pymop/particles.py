@@ -1,7 +1,7 @@
 import lx
 import lxifc
 
-PTCL_TBLX = lx.symbol.iTBLX_PARTICLE
+PTCL_TBLX = lx.symbol.iTBLX_PARTICLES
 
 
 class ParticleSoup(lxifc.TriangleSoup):
@@ -47,7 +47,8 @@ class ParticleSoup(lxifc.TriangleSoup):
         """
         # Iterate over each added feature and check to see if the incoming surface contains any
         # of the requested features.
-        for feature_idx in (self.ptcl_id, self.ptcl_pos, self.ptcl_xfrm, self.ptcl_item, self.ptcl_age):
+        for feature_idx in (self.ptcl_id, self.ptcl_pos, self.ptcl_xfrm, self.ptcl_item,
+                            self.ptcl_age):
             feature = tab_surface.FeatureByIndex(lx.symbol.iTBLX_PARTICLES, feature_idx)
             if feature == lx.symbol.sTBLX_PARTICLE_ID:
                 self.has_id = True

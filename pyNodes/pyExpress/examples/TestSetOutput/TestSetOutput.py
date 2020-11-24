@@ -1,6 +1,6 @@
 # python
 
-mesh = self.meshList[0]
+mesh = self.mesh_list[0]
 
 verts = mesh.PointCount()
 

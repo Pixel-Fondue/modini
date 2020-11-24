@@ -2,7 +2,8 @@ import lxifc
 import lx
 import lxu
 
-from pymop import preferences as prefs
+from pymop.preferences import Schematic as SCHEM
+from pymop.preferences import SERVER_NAME
 from pymop import utils
 
 MESH_SRV = lx.service.Mesh()
@@ -35,7 +36,7 @@ class SchematicMeshInputs(lxifc.SchematicConnection):
         # Cast the COM object into an lx object
         item = lx.object.Item(item)
 
-        if item.Type() == self.scn_svc.ItemTypeLookup(prefs.SERVER_NAME):
+        if item.Type() == self.scn_svc.ItemTypeLookup(SERVER_NAME):
             # Tell MODO that we want to be able to attach multiple meshes to this input and
             # maintain the order.
             return lx.symbol.fSCON_ORDERED
@@ -68,7 +69,7 @@ class SchematicMeshInputs(lxifc.SchematicConnection):
 
     def schm_GraphName(self):
         """ The name of the internal graph """
-        return prefs.SCHEM_MESH_GRAPH
+        return SCHEM.MESH_GRAPH
 
 
 class SchematicCurveInputs(lxifc.SchematicConnection):
@@ -97,7 +98,7 @@ class SchematicCurveInputs(lxifc.SchematicConnection):
         # Cast the COM object into an lx object
         item = lx.object.Item(item)
 
-        if item.Type() == self.scn_svc.ItemTypeLookup(prefs.SERVER_NAME):
+        if item.Type() == self.scn_svc.ItemTypeLookup(SERVER_NAME):
             # Tell MODO that we want to be able to attach multiple meshes to this input and
             # maintain the order.
             return lx.symbol.fSCON_ORDERED
@@ -133,7 +134,7 @@ class SchematicCurveInputs(lxifc.SchematicConnection):
 
     def schm_GraphName(self):
         """ The name of the internal graph """
-        return prefs.SCHEM_CURV_GRAPH
+        return SCHEM.CURV_GRAPH
 
 
 class SchematicFalloffInputs(lxifc.SchematicConnection):
@@ -161,7 +162,7 @@ class SchematicFalloffInputs(lxifc.SchematicConnection):
         """
         item = lx.object.Item(item)
 
-        if item.Type() == self.scn_svc.ItemTypeLookup(prefs.SERVER_NAME):
+        if item.Type() == self.scn_svc.ItemTypeLookup(SERVER_NAME):
             return lx.symbol.fSCON_ORDERED
         else:
             return 0
@@ -188,7 +189,7 @@ class SchematicFalloffInputs(lxifc.SchematicConnection):
 
     def schm_GraphName(self):
         """ The name of the internal graph """
-        return prefs.SCHEM_FALL_GRAPH
+        return SCHEM.FALL_GRAPH
 
 
 class SchematicParticleInputs(lxifc.SchematicConnection):
@@ -215,7 +216,7 @@ class SchematicParticleInputs(lxifc.SchematicConnection):
             (int): Connection type.
         """
         item = lx.object.Item(item)
-        if item.Type() == self.scn_svc.ItemTypeLookup(prefs.SERVER_NAME):
+        if item.Type() == self.scn_svc.ItemTypeLookup(SERVER_NAME):
             return lx.symbol.fSCON_ORDERED
         return 0
 
@@ -239,24 +240,24 @@ class SchematicParticleInputs(lxifc.SchematicConnection):
 
     def schm_GraphName(self):
         """ The name of the internal graph """
-        return prefs.SCHEM_PTCL_GRAPH
+        return SCHEM.PTCL_GRAPH
 
 
 def bless_schematics():
     # Give your schematic blessings. This will initialize the graphs in mod and allow them to be
     # added to the custom node via the lx.symbol.sMOD_GRAPHLIST tag.
-    tags = {lx.symbol.sSRV_USERNAME: prefs.SCHEM_MESH_NAME}
-    lx.bless(SchematicMeshInputs, prefs.SCHEM_MESH_GRAPH, tags)
+    tags = {lx.symbol.sSRV_USERNAME: SCHEM.MESH_NAME}
+    lx.bless(SchematicMeshInputs, SCHEM.MESH_GRAPH, tags)
 
-    tags = {lx.symbol.sSRV_USERNAME: prefs.SCHEM_CURV_NAME}
-    lx.bless(SchematicCurveInputs, prefs.SCHEM_CURV_GRAPH, tags)
+    tags = {lx.symbol.sSRV_USERNAME: SCHEM.CURV_NAME}
+    lx.bless(SchematicCurveInputs, SCHEM.CURV_GRAPH, tags)
 
-    tags = {lx.symbol.sSRV_USERNAME: prefs.SCHEM_FALL_NAME}
-    lx.bless(SchematicFalloffInputs, prefs.SCHEM_FALL_GRAPH, tags)
+    tags = {lx.symbol.sSRV_USERNAME: SCHEM.FALL_NAME}
+    lx.bless(SchematicFalloffInputs, SCHEM.FALL_GRAPH, tags)
 
-    tags = {lx.symbol.sSRV_USERNAME: prefs.SCHEM_PTCL_NAME}
-    lx.bless(SchematicParticleInputs, prefs.SCHEM_PTCL_GRAPH, tags)
+    tags = {lx.symbol.sSRV_USERNAME: SCHEM.PTCL_NAME}
+    lx.bless(SchematicParticleInputs, SCHEM.PTCL_GRAPH, tags)
 
     # Add all schematic graphs to a list and return it
-    return (prefs.SCHEM_MESH_GRAPH, prefs.SCHEM_CURV_GRAPH, prefs.SCHEM_FALL_GRAPH,
-            prefs.SCHEM_PTCL_GRAPH)
+    return (SCHEM.MESH_GRAPH, SCHEM.CURV_GRAPH, SCHEM.FALL_GRAPH,
+            SCHEM.PTCL_GRAPH)

@@ -1,4 +1,5 @@
 # python
+import sys
 import traceback
 
 import lx
@@ -6,8 +7,9 @@ import lxifc
 import lxu
 from modo.mathutils import Vector3, Matrix3, Matrix4
 
+import pymop
 from pymop import utils
-from pymop import preferences as prefs
+from pymop.preferences import SERVER_NAME, Types, Channels, Schematic as SCHEM
 from pymop.particles import ParticleSoup
 from pymop.schematic import bless_schematics
 from pymop.visitors import PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor
@@ -46,7 +48,7 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
         add_chan = lxu.object.AddChannel(add_chan)
 
         # Add toggle to enable/disable code execution
-        add_chan.NewChannel(prefs.iATTR_EXEC, lx.symbol.sTYPE_BOOLEAN)
+        add_chan.NewChannel(Channels.iATTR_EXEC, lx.symbol.sTYPE_BOOLEAN)
         add_chan.SetDefault(0, 0)
 
     def pkg_TestInterface(self, guid):
@@ -79,11 +81,11 @@ class PyMeshOperation(lxifc.MeshOperation):
         self._pythonCode = ""
         self.eval_ok = True
         self.input_mesh_matrix = None
-        self.channelDict = {}
-        self.meshList = []
-        self.curveList = []
-        self.falloffList = []
-        self.particleList = []
+        self.channel_dict = {}
+        self.mesh_list = []
+        self.curve_list = []
+        self.falloff_list = []
+        self.particle_list = []
 
     def userVectorChannels(self, chan_name, chan_type='XYZ'):
         """ Method to return the values of a vector type object. Since a vector is really three
@@ -97,14 +99,14 @@ class PyMeshOperation(lxifc.MeshOperation):
             (tuple): The value of each channel wrapped in a vector object.
         """
         if len(chan_type) == 3:
-            return (self.channelDict[".".join((chan_name, chan_type[0]))],
-                    self.channelDict[".".join((chan_name, chan_type[1]))],
-                    self.channelDict[".".join((chan_name, chan_type[2]))])
+            return Vector3(self.channel_dict[".".join((chan_name, chan_type[0]))],
+                           self.channel_dict[".".join((chan_name, chan_type[1]))],
+                           self.channel_dict[".".join((chan_name, chan_type[2]))])
         else:
-            chanList = []
+            chan_list = []
             for char in chan_type:
-                chanList.append(self.channelDict[".".join((chan_name, char))])
-            return chanList
+                chan_list.append(self.channel_dict[".".join((chan_name, char))])
+            return chan_list
 
     def mop_Evaluate(self, mesh, sel_type, sel_mode):
         """ Here is where we evaluate and edit the incoming mesh.
@@ -115,83 +117,70 @@ class PyMeshOperation(lxifc.MeshOperation):
                               lxu.utils.decodeID4(tag_type) = "VRTX"
             sel_mode (int): Mark mode for dealing with selections. lx.symbol.iMARK_ANY
         """
-        meshObj = lx.object.Mesh(mesh)
+        mesh_obj = lx.object.Mesh(mesh)
 
         executable = self._pythonExecute
 
         # Get meshOp Item
-        MOP_Item = lx.object.Item(self._item)
+        mop_item = lx.object.Item(self._item)
 
         # Get the core code. The pyMop editor will write out the code to the DESC tag of the node.
-        execPython = utils.get_tag(MOP_Item, "DESC")
+        exec_python = utils.get_tag(mop_item, "DESC")
+        get_vector_chan = self.userVectorChannels
 
         # Rename accessors to make working in the editor clean.
-        polyObj = lx.object.Polygon(meshObj.PolygonAccessor())
-        pointObj = lx.object.Point(meshObj.PointAccessor())
-        mapObj = lx.object.MeshMap(meshObj.MeshMapAccessor())
+        poly_obj = lx.object.Polygon(mesh_obj.PolygonAccessor())
+        point_obj = lx.object.Point(mesh_obj.PointAccessor())
+        map_obj = lx.object.MeshMap(mesh_obj.MeshMapAccessor())
 
         # Initialize Visitors
-        pointVisitorObj = PyMopPointVisitor
-        polyVisitorObj = PyMopPolyVisitor
-        mapVisitorObj = PyMopMapVisitor
-        visitorObj = PyMopVisitor
+        point_visitor_obj = PyMopPointVisitor
+        poly_visitor_obj = PyMopPolyVisitor
+        map_visitor_obj = PyMopMapVisitor
+        visitor_obj = PyMopVisitor
 
         # Prep variables for editor
         scene = self._scene
-        meshList = self.meshList
-        curveList = self.curveList
-        falloffList = self.falloffList
-        particleList = self.particleList
-        userChannels = self.channelDict
-        userVectorChannels = self.userVectorChannels
-        Time = self._Time
+        mesh_list = self.mesh_list
+        curve_list = self.curve_list
+        falloff_list = self.falloff_list
+        particle_list = self.particle_list
+        user_channels = self.channel_dict
+        user_vector_channels = self.userVectorChannels
+        scene_time = self._Time
 
         # If there is any code available and evaluation is ok, lets do it!
-        if len(execPython) > 0 and self.eval_ok and executable:
+        if len(exec_python) > 0 and self.eval_ok and executable:
             try:
                 # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
-                exec execPython
+                exec exec_python
 
                 # By default we just update the mesh. Users may need to update other aspects in
                 # their own code.
-                meshObj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
+                mesh_obj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
 
                 # If execution was successful, clear the error line.
-                utils.set_line(MOP_Item.Ident(), 0)
+                utils.set_line(mop_item.Ident(), 0)
 
             except Exception as e:
                 # If we run into an error we need to alert the user and show the error in the
-                # pyMop Editor.
-                lx.out(traceback.format_exc())
                 try:
                     # Try to parse the error and set the error line.
-                    ErrLine = False
-                    tracebackLine = ""
-                    tracebackInt = 0
-                    tracebackText = traceback.format_exc()
-                    tracebackMsg = []
-
-                    for line in tracebackText.split("\n"):
-                        if not ErrLine:
-                            if "File \"<string>\", line" in line:
-                                tracebackLine = line.split(", ")[1]
-                                tracebackInt = int(tracebackLine.split(" ")[1])
-                                ErrLine = True
-                        else:
-                            tracebackMsg.append(line)
-
-                    lx.out("Error in " + tracebackLine + " on item: " + MOP_Item.UniqueName())
-                    lx.out("\n".join(tracebackMsg))
-
-                    # prep Error tag
-                    #utils.set_tag(MOP_Item, tag="ERRO", value=tracebackInt)
+                    exc_type, exc_obj, exc_tb = sys.exc_info()
+                    # Get the last traceback line number:
+                    while exc_tb is not None:
+                        line_error = exc_tb.tb_lineno
+                        exc_tb = exc_tb.tb_next
+                    # Print info to console.
+                    lx.out("Error on line {} for: ({})".format(line_error, mop_item.UniqueName()))
+                    lx.out(traceback.format_exc())
                     # If editor is open highlight the line.
-                    utils.set_line(MOP_Item.Ident(), tracebackInt)
+                    utils.set_line(mop_item.Ident(), line_error)
                 except:
                     lx.out(traceback.format_exc())
 
         elif executable:
-            lx.out("PyMop:", MOP_Item.UniqueName(), "has error skipping execution!")
+            lx.out("PyMop:", mop_item.UniqueName(), "has error skipping execution!")
 
     def mop_SetTransform(self, matrix):
         """ Method that MODO uses to return the matrix of the input geometry.
@@ -225,15 +214,15 @@ class PyMopModifier(lxifc.Modifier):
         self._scene = lx.object.Item(item).Context()
 
         # Convert item to modo item
-        MOP_Item = lx.object.Item(item)
+        mop_item = lx.object.Item(item)
 
         # Make sure the item has the required tags
-        utils.check_tags(MOP_Item)
+        utils.check_tags(mop_item)
 
         # Mesh inputs
         self.mesh_cnt = 0
         self.mesh_idx_list = []
-        meshIndexAppend = self.mesh_idx_list.append
+        mesh_idx_app = self.mesh_idx_list.append
         # Curve inputs
         self.curve_cnt = 0
         self.curve_idx_list = []
@@ -251,56 +240,54 @@ class PyMopModifier(lxifc.Modifier):
 
         # Mesh Output
         self._output_index = self._add(item, lx.symbol.sICHAN_MESHOP_OBJ, WRITE)
-
         # User Values
-        self._execute_index = self._add(item, prefs.iATTR_EXEC, READ)
-
+        self._execute_index = self._add(item, Channels.iATTR_EXEC, READ)
         # User Channels
         self.chan_cnt = 0
         self.u_chan_idx_list = []
         u_chan_idx_app = self.u_chan_idx_list.append
 
         # Schematic mesh inputs
-        self.meshGraphs = lx.object.ItemGraph(self._scene.GraphLookup(prefs.SCHEM_MESH_GRAPH))
-        for meshGraphID in range(self.meshGraphs.RevCount(item)):
+        self.mesh_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.MESH_GRAPH))
+        for mesh_graph_id in range(self.mesh_graphs.RevCount(item)):
             # get mesh graph
-            meshGraph = self.meshGraphs.RevByIndex(item, meshGraphID)
+            mesh_graph = self.mesh_graphs.RevByIndex(item, mesh_graph_id)
             # add the meshGraphs index to a list
-            meshIndexAppend(self._add(meshGraph, lx.symbol.sICHAN_MESH_MESH, READ))
+            mesh_idx_app(self._add(mesh_graph, lx.symbol.sICHAN_MESH_MESH, READ))
             # Increment mesh count
             self.mesh_cnt += 1
 
         # Schematic curve inputs
-        self.curveGraphs = lx.object.ItemGraph(self._scene.GraphLookup(prefs.SCHEM_CURV_GRAPH))
-        for curveGraphID in range(self.curveGraphs.RevCount(item)):
+        self.curve_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.CURV_GRAPH))
+        for curve_graph_id in range(self.curve_graphs.RevCount(item)):
             # get curve graph
-            crvGraph = self.curveGraphs.RevByIndex(item, curveGraphID)
+            crv_graph = self.curve_graphs.RevByIndex(item, curve_graph_id)
             # add the curveGraphs index to a list
-            curve_idx_app(self._add(crvGraph, lx.symbol.sICHAN_MESH_CURVE_GROUP, READ))
+            curve_idx_app(self._add(crv_graph, lx.symbol.sICHAN_MESH_CURVE_GROUP, READ))
             # increment curve count
             self.curve_cnt += 1
 
         # Schematic falloff inputs
-        self.falloffGraphs = lx.object.ItemGraph(self._scene.GraphLookup(prefs.SCHEM_FALL_GRAPH))
-        for falloffGraphID in range(self.falloffGraphs.RevCount(item)):
+        self.falloff_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.FALL_GRAPH))
+        for falloff_graph_id in range(self.falloff_graphs.RevCount(item)):
             # get curve graph
-            fallGraph = self.falloffGraphs.RevByIndex(item, falloffGraphID)
+            fall_graph = self.falloff_graphs.RevByIndex(item, falloff_graph_id)
             # add the curveGraphs index to a list
-            falloff_idx_app(self._add(fallGraph, lx.symbol.sICHAN_FALLOFF_FALLOFF, READ))
+            falloff_idx_app(self._add(fall_graph, lx.symbol.sICHAN_FALLOFF_FALLOFF, READ))
             # increment curve count
             self.falloff_cnt += 1
 
         # Schematic particle inputs
-        self.ptclGraphs = lx.object.ItemGraph(self._scene.GraphLookup(prefs.SCHEM_PTCL_GRAPH))
-        for ptclGraphID in range(self.ptclGraphs.RevCount(item)):
+        self.ptcl_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.PTCL_GRAPH))
+        for ptcl_graph_id in range(self.ptcl_graphs.RevCount(item)):
             # get particle item
-            self.ptclGraph = self.ptclGraphs.RevByIndex(item, ptclGraphID)
-            ParticleItem = lx.object.ParticleItem(self.ptclGraph)
-            if ParticleItem.test():
+            self.ptcl_graph = self.ptcl_graphs.RevByIndex(item, ptcl_graph_id)
+            particle_item = lx.object.ParticleItem(self.ptcl_graph)
+            if particle_item.test():
                 # Prepare the particle to be read
-                prepID = ParticleItem.Prepare(self._eval)
-                ptcl_item_app(ParticleItem)
-                ptcl_idx_app(int(prepID))
+                prep_id = particle_item.Prepare(self._eval)
+                ptcl_item_app(particle_item)
+                ptcl_idx_app(int(prep_id))
                 # increment particle count
                 self.particle_cnt += 1
 
@@ -315,7 +302,8 @@ class PyMopModifier(lxifc.Modifier):
             chan_type = lx_object.ChannelType(chan_id)
             try:
                 chan_storage = lx_object.ChannelStorageType(chan_id)
-            except:
+            except Exception as e:
+                print("Storage Error:", e)
                 chan_storage = None
 
             if chan_name not in bypass_list:
@@ -338,23 +326,22 @@ class PyMopModifier(lxifc.Modifier):
         Returns:
             (bool): True or False on weather or not the modifier should update its graphs
         """
-
         # Check to see if any channels have been added/removed
-        lxObject = lx.object.Item(item)
-        stayedTheSame = True
+        lx_object = lx.object.Item(item)
+        stayed_the_same = True
 
-        if self.meshGraphs.RevCount(item) != self.mesh_cnt:
-            stayedTheSame = False
-        elif self.curveGraphs.RevCount(item) != self.curve_cnt:
-            stayedTheSame = False
-        elif self.ptclGraphs.RevCount(item) != self.particle_cnt:
-            stayedTheSame = False
-        elif self.falloffGraphs.RevCount(item) != self.falloff_cnt:
-            stayedTheSame = False
-        elif lxObject.ChannelCount() != self.chan_cnt:
-            stayedTheSame = False
+        if self.mesh_graphs.RevCount(item) != self.mesh_cnt:
+            stayed_the_same = False
+        elif self.curve_graphs.RevCount(item) != self.curve_cnt:
+            stayed_the_same = False
+        elif self.ptcl_graphs.RevCount(item) != self.particle_cnt:
+            stayed_the_same = False
+        elif self.falloff_graphs.RevCount(item) != self.falloff_cnt:
+            stayed_the_same = False
+        elif lx_object.ChannelCount() != self.chan_cnt:
+            stayed_the_same = False
 
-        return stayedTheSame
+        return stayed_the_same
 
     def mod_Evaluate(self):
         """ Here is where we evaluate the modifier that will pass new and updated data into the
@@ -362,27 +349,27 @@ class PyMopModifier(lxifc.Modifier):
             the mesh.
         """
         # initialize the meshOp and pass all channels
-        meshOp = PyMeshOperation()
+        mesh_op = PyMeshOperation()
 
         # This is the mesh that will be edited (Geometry) input
         val_ref = lx.object.ValueReference(self._attr.Value(self._output_index, 1))
-        val_ref.SetObject(meshOp)
+        val_ref.SetObject(mesh_op)
 
         # Default Values
-        meshOp._Time = self._attr.GetFlt(self._time_index)
-        meshOp._item = self._item
-        meshOp._scene = self._scene
+        mesh_op._Time = self._attr.GetFlt(self._time_index)
+        mesh_op._item = self._item
+        mesh_op._scene = self._scene
 
         # User Values
-        meshOp._pythonExecute = self._attr.GetFlt(self._execute_index)
+        mesh_op._pythonExecute = self._attr.GetFlt(self._execute_index)
         # List objects for Mesh inputs
-        mesh_list_app = meshOp.meshList.append
+        mesh_list_app = mesh_op.mesh_list.append
         # List objects for Curve inputs
-        curve_list_app = meshOp.curveList.append
+        curve_list_app = mesh_op.curve_list.append
         # List objects for Falloff inputs
-        falloff_list_app = meshOp.falloffList.append
+        falloff_list_app = mesh_op.falloff_list.append
         # List objects for Particle inputs
-        Particle_list_app = meshOp.particleList.append
+        particle_list_app = mesh_op.particle_list.append
 
         # Schematic mesh inputs
         for mesh_graph_idx in self.mesh_idx_list:
@@ -410,32 +397,26 @@ class PyMopModifier(lxifc.Modifier):
             # Evaluate the particle item
             ptcl_eval = ptcl_item.Evaluate(self._attr, self.ptcl_idx_list[i])
             # cast evaluation into a tableau
-            tabSrf = lx.object.TableauSurface(ptcl_eval)
+            tab_surf = lx.object.TableauSurface(ptcl_eval)
             # initialize a particle soup
-            pSoup = ParticleSoup()
+            ptcl_soup = ParticleSoup()
             # use the soup to sample the tableau
-            pSoup.Sample(tabSrf)
+            ptcl_soup.Sample(tab_surf)
             # add the sampled particles to a list
-            Particle_list_app(pSoup.particles)
-
-        # User Channels
-        floatList = ["float", "distance", "percent", "angle", "light", "time", "speed",
-                     "force", "mass", "acceleration", "fpixel", "focallength", "color1"]
-        intList = ["integer", "pixel", "boolean", "axis"]
-        strList = ["string"]
+            particle_list_app(ptcl_soup.particles)
 
         for channel in self.u_chan_idx_list:
             # List: [index, symbol, name, storage, type ]
-            if channel[1] in floatList:
-                meshOp.channelDict[channel[2]] = self._attr.GetFlt(channel[0])
-            elif channel[1] in intList:
-                meshOp.channelDict[channel[2]] = self._attr.GetInt(channel[0])
-            elif channel[1] in strList:
-                meshOp.channelDict[channel[2]] = self._attr.GetString(channel[0])
+            if channel[1] in Types.double:
+                mesh_op.channel_dict[channel[2]] = self._attr.GetFlt(channel[0])
+            elif channel[1] in Types.integer:
+                mesh_op.channel_dict[channel[2]] = self._attr.GetInt(channel[0])
+            elif channel[1] in Types.string:
+                mesh_op.channel_dict[channel[2]] = self._attr.GetString(channel[0])
             elif channel[1] == "matrix4":
-                meshOp.channelDict[channel[2]] = lx.object.Matrix(self._attr.Value(channel[0], 0))
+                mesh_op.channel_dict[channel[2]] = lx.object.Matrix(self._attr.Value(channel[0], 0))
             elif channel[1] == "quaternion":
-                meshOp.channelDict[channel[2]] = lx.object.Quaternion(
+                mesh_op.channel_dict[channel[2]] = lx.object.Quaternion(
                     self._attr.Value(channel[0], 0))
 
 
@@ -448,7 +429,7 @@ class PyMopServer(lxifc.EvalModifier):
         # Get the scene service
         scn_svc = lx.service.Scene()
         # Get the item type of the meshOp
-        self.itemType = scn_svc.ItemTypeLookup(prefs.SERVER_NAME)
+        self.itemType = scn_svc.ItemTypeLookup(SERVER_NAME)
         # setup initial values
         self.scene = None
         self.index = 0
@@ -503,14 +484,14 @@ class PyMopServer(lxifc.EvalModifier):
 graph_list = bless_schematics()
 
 # When adding graphs to the node a modifier server needs the list to be joined by a space " "
-tags = {lx.symbol.sMOD_TYPELIST: prefs.SERVER_NAME,
+tags = {lx.symbol.sMOD_TYPELIST: SERVER_NAME,
         lx.symbol.sMOD_GRAPHLIST: " ".join(graph_list)}
-lx.bless(PyMopServer, prefs.SERVER_NAME, tags)
+lx.bless(PyMopServer, SERVER_NAME, tags)
 
 # When adding graphs to the node a package needs the list to be joined by a semicolon ";"
 tags = {lx.symbol.sPKG_SUPERTYPE: lx.symbol.sITYPE_MESHOP,
         lx.symbol.sPKG_GRAPHS: ";".join(graph_list)}
-lx.bless(PyMopPackage, prefs.SERVER_NAME, tags)
+lx.bless(PyMopPackage, SERVER_NAME, tags)
 
 # Register the type in utils
-utils.PYMOP_TYPE = SCENE_SRV.ItemTypeLookup(prefs.SERVER_NAME)
+utils.PYMOP_TYPE = SCENE_SRV.ItemTypeLookup(SERVER_NAME)

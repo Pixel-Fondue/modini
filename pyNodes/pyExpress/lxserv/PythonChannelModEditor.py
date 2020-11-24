@@ -86,7 +86,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.parent = parent
         # Get folders
         pyExpressFile = os.path.abspath(__file__)
-        self.exampleFolder = os.path.join(os.path.split( os.path.split( pyExpressFile )[0] )[0], 'examples')
+        self.exampleFolder = os.path.join(os.path.split( os.path.split( pyExpressFile )[0] )[0], 'presets')
         self.iconFolder =  os.path.join(os.path.split( os.path.split( pyExpressFile )[0] )[0], 'icons')
 
         # Color Modifications
@@ -172,7 +172,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.TextEdit.setStyleSheet(colorSheet)
 
     def getExamples(self):
-        # retrun the directories in the examples folder
+        # retrun the directories in the presets folder
         #pyExpressFile  = __file__
 
         if os.path.isdir( self.exampleFolder):
@@ -239,7 +239,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         tmp += '\n\t<kit name="pythonMeshOp" restart="NO">'
         # For each file add target
         for i in files:
-            tmp += ('\n\t\t<source target="pythonMeshOp/examples/%s/%s">%s</source>' % (folder, i, i))
+            tmp += ('\n\t\t<source target="pythonMeshOp/presets/%s/%s">%s</source>' % (folder, i, i))
         tmp += ('\n\t</kit>\n\t<message button="Help">%s</message>\n</package>' % (message))
         # Return Text
         return tmp
@@ -263,7 +263,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
 
                     lpkName = lpkPath.split('\\')[-1].split('.')[0]
                     lpkDir = lpkPath.split(lpkName)[0]
-                    #exStartDir = lpkDir.split('examples')[0]
+                    #exStartDir = lpkDir.split('presets')[0]
                     # Get All Files/Folders in example
                     for exRoot, exDirs, exFiles in os.walk(exDirectory):
                         for name in exFiles:
@@ -272,7 +272,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
                             print namePath
                             exFilePathsApp( namePath )
                             # Add file and replace \ characters with / for index.xml
-                            exFileApp( namePath.split('examples\\'+selExample+'\\')[1].replace('\\', '/') )
+                            exFileApp( namePath.split('presets\\'+selExample+'\\')[1].replace('\\', '/') )
 
                     # Generate Index Data
                     indexData = self.MakeIndex( selExample, exFilesList, 'Package will be available after you re-open the pyExpress Editor.')

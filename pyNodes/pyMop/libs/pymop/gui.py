@@ -1,18 +1,23 @@
 #!/usr/bin/env python
 from zipfile import ZipFile, ZIP_DEFLATED
-import lxu
+import sys
 import os
+import lx
+import lxu
 import modo
 from PySide import QtGui
+from PySide import QtCore
 from PySide.QtCore import Qt
-from pymop import utils, gui_prefs as prefs
-from editor import *
+
+from pymop.preferences import Styles
+from pymop import utils
+from editor import ScriptInputWidget, PythonHighlighter
 
 PLATFORM = sys.platform
 SERVER_NAME = "PythonMeshOpEditor"
 
 # Store the PySide application for later
-utils.QT_APP = QtGui.QApplication.instance()
+utils.QT_APP = QtGui.QApplication.instance()  # type: QtGui.QApplication
 
 
 def get_main_window():
@@ -40,29 +45,26 @@ def get_main_window():
                 return utils.MODO_MAIN
 
 
-def get_editor_window(name):
+def get_editor_window(name, ident=None):
     """Method to get the editor window by name.
 
     Args:
         name (str): The name of the window to get.
+        ident (str): The ident of the item the editor belongs to.
 
     Returns:
         (PyMopEditorGUI): The Editor window.
     """
-    editor = utils.EDITORS.get(name)
+    editor = utils.MODO_MAIN.findChild(QtGui.QMainWindow, ident) if ident else None
     if not editor:
         for top in utils.QT_APP.topLevelWidgets():
             if top.windowTitle() == "PyMOp Editor: " + name:
                 editor = top
-                utils.EDITORS[name] = top
-    # TODO: get editor child by name
+                break
     if editor:
-        child = editor.children()[2]
-        child_cnt = len(child.children())
-        if child_cnt > 1:
-            return child.children()[1]
-        elif child_cnt == 1:
-            return child.children()[0]
+        child = editor.findChild(QtGui.QPlainTextEdit, "code_editor")
+        if child:
+            return child
 
 
 def set_editor_error(name, line):
@@ -72,10 +74,19 @@ def set_editor_error(name, line):
         name (str): Name of the editor to set.
         line (int): Line number to set error on.
     """
-    print("Setting", name, line)
     editor = get_editor_window(name)
-    editor.error_line = int(line)
-    editor.highlightErrorLine()
+    if editor and line:
+        editor.error_line = int(line)
+        editor.highlightErrorLine()
+
+
+def close_all_windows():
+    # Loop over all windows
+    for top in utils.QT_APP.topLevelWidgets():  # type: QtGui.QMainWindow
+        if top.windowTitle().startswith("PyMOp Editor"):
+            # Close the window
+            print("closing pymop window:", top.windowTitle())
+            top.close()
 
 
 class PyMopHelpGUI(QtGui.QMainWindow):
@@ -97,22 +108,17 @@ class PyMopHelpGUI(QtGui.QMainWindow):
         editor_layout.setContentsMargins(4, 4, 4, 4)
         editor_layout.setSpacing(2)
 
-        style = """QPlainTextEdit{ background-color: #293134; 
-                                   font: 9pt; 
-                                   font-family: Consolas, Arial, monospace; 
-                                   color: rgb(200, 200, 200); } """
-
         # Make input widget and set focus
         self.text_edit = QtGui.QPlainTextEdit()
-        self.text_edit.setSizePolicy(PySide.QtGui.QSizePolicy.Expanding,
-                                     PySide.QtGui.QSizePolicy.Expanding)
+        self.text_edit.setSizePolicy(QtGui.QSizePolicy.Expanding,
+                                     QtGui.QSizePolicy.Expanding)
         self.text_edit.setTabStopWidth(28)
         self.text_edit.setUndoRedoEnabled(True)
-        self.text_edit.setFocusPolicy(PySide.QtCore.Qt.StrongFocus)
-        self.text_edit.setFocus(PySide.QtCore.Qt.OtherFocusReason)
+        self.text_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.text_edit.setFocus(QtCore.Qt.OtherFocusReason)
         self.text_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)  # WordWrap
         self.text_document = self.text_edit.document()
-        self.text_edit.setStyleSheet(style)
+        self.text_edit.setStyleSheet(Styles.SYNTAX_EDITOR)
         self.text_edit.setReadOnly(True)
 
         self.get_help()
@@ -136,16 +142,13 @@ class PyMopHelpGUI(QtGui.QMainWindow):
 
     def get_help(self):
         """ Method to get and read the help file."""
-        pymop_file = os.path.abspath(__file__)
-        help_path = utils.dir_walk(pymop_file, 2, ("help", "help.txt"))
-        with open(help_path, "r") as help_file:
-            self.help_text = help_file.read()
+        self.help_text = utils.get_help()
 
 
 class PyMopEditorGUI(QtGui.QMainWindow):
     """ The main window of the PyMop editor. """
 
-    def __init__(self, mop_item, parent=None):
+    def __init__(self, mop_item, parent=None, ident=None):
         """ Initialization of the Main window.
 
         Args:
@@ -154,7 +157,9 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         """
         super(PyMopEditorGUI, self).__init__(parent)
         self.parent = parent
-
+        # If we are passing in an ident, Tag the window.
+        if ident:
+            self.setObjectName(ident)
         # Setup window info
         self.setWindowTitle("PyMOp Editor: {}".format(mop_item.UniqueName()))
         self.window().setAttribute(Qt.WA_DeleteOnClose, True)
@@ -164,7 +169,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
 
         # Get folders
         py_mop_file = os.path.abspath(__file__)
-        self.example_folder = utils.dir_walk(py_mop_file, 2, "examples")
+        self.example_folder = utils.dir_walk(py_mop_file, 2, "presets")
         self.icon_folder = utils.dir_walk(py_mop_file, 2, "icons")
         # Initialize self attributes
         self.current_status = None
@@ -211,36 +216,35 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         editor_layout = QtGui.QVBoxLayout()
         editor_layout.setContentsMargins(2, 0, 2, 2)
         editor_layout.setSpacing(2)
-
-        # Make input widget and set focus
-        self.text_edit = ScriptInputWidget(self, parent=self, tabs=False)
-        self.text_edit.setObjectName("code_editor")
-        self.text_edit.setTabStopWidth(28)
-        self.text_edit.setUndoRedoEnabled(True)
-        self.text_edit.setFocusPolicy(PySide.QtCore.Qt.StrongFocus)
-        self.text_edit.setFocus(PySide.QtCore.Qt.OtherFocusReason)
-        self.text_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
-        self.text_edit.setStyleSheet(prefs.Styles.PYMOP_WINDOW)
-        self.text_document = self.text_edit.document()
-
-        # Set the code into the editor
-        self.text_document.setPlainText(self.code)
-        self.text_edit.error_line = self.error_tag_line
-
-        self.highlighter_input = PythonHighlighter(self.text_document, parent=self.text_edit)
-        self.text_edit.highlightErrorLine()
-
-        editor_layout.addWidget(self.text_edit)
         editor_base.setLayout(editor_layout)
+
+        # Setup Tab widget
+        self.tabs = QtGui.QTabWidget()
+        editor_layout.addWidget(self.tabs)
+
+        # Build editor and syntax tabs
+        self.build_editors()
+
+        # Assign the code editor a tab
+        self.tabs.addTab(self.code_edit, "Code")
+        self.tabs.addTab(self.syntax_edit, "Help")
 
         # Widget for user input
         self.input_widget = QtGui.QWidget()
 
         # Make sure scrolling is not at the bottom
-        self.text_edit.moveCursor(QtGui.QTextCursor.End)
-        cursor = QtGui.QTextCursor(self.text_edit.document().findBlockByLineNumber(0))
-        self.text_edit.setTextCursor(cursor)
-        self.text_edit.moveCursor(QtGui.QTextCursor.Start)
+        self.code_edit.moveCursor(QtGui.QTextCursor.End)
+        cursor = QtGui.QTextCursor(self.code_edit.document().findBlockByLineNumber(0))
+        self.code_edit.setTextCursor(cursor)
+        self.code_edit.moveCursor(QtGui.QTextCursor.Start)
+
+        self.syntax_edit.moveCursor(QtGui.QTextCursor.Start)
+
+        # Add save button to bottom
+        self.save_button = QtGui.QPushButton("Save Code")
+        self.save_button.setMinimumHeight(22)
+        editor_layout.addWidget(self.save_button)
+        self.save_button.clicked.connect(lambda: self.save_code(self.code_document))
 
         # Generate the Menu
         self.build_menu()
@@ -253,8 +257,8 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.show()
 
     def get_examples(self):
-        """ Method the get a list of all examples in the example folder."""
-        # return the directories in the examples folder
+        """ Method the get a list of all presets in the example folder."""
+        # return the directories in the presets folder
         if os.path.isdir(self.example_folder):
             ex_dir_list = os.listdir(self.example_folder)
             # Check to see if example is a directory
@@ -272,21 +276,21 @@ class PyMopEditorGUI(QtGui.QMainWindow):
 
     def set_status(self, status):
         if status == "modified" and self.current_status != "modified":
-            self.text_edit.setProperty("code", "modified")
+            self.code_edit.setProperty("code", "modified")
         elif status == "saved" and self.current_status != "saved":
-            self.text_edit.setProperty("code", "saved")
+            self.code_edit.setProperty("code", "saved")
         elif status == "load" and self.current_status != "load":
-            self.text_edit.setProperty("code", "load")
+            self.code_edit.setProperty("code", "load")
 
         # Update is necessary
         if status != self.current_status:
-            self.text_edit.setStyle(self.text_edit.style())
+            self.code_edit.setStyle(self.code_edit.style())
 
         self.current_status = status
 
     def clearText(self):
         """ Method to clear the text out of the TextDocument."""
-        self.text_document.setPlainText("")
+        self.code_document.setPlainText("")
 
     def show_syntax_window(self):
         """ Method to open the Help window."""
@@ -297,7 +301,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             edited since the last save.
         """
         if self.has_init_text:
-            if self.text_document.toPlainText() == self.init_text:
+            if self.code_document.toPlainText() == self.init_text:
                 self.set_status("load")
             else:
                 self.set_status("modified")
@@ -309,23 +313,23 @@ class PyMopEditorGUI(QtGui.QMainWindow):
     def set_line_wrap(self):
         """ Method to toggle Word wrap on the TextDocument."""
         if self.action_line_wrap.isChecked():
-            self.text_edit.setWordWrapMode(QtGui.QTextOption.WordWrap)
+            self.code_edit.setWordWrapMode(QtGui.QTextOption.WordWrap)
         else:
-            self.text_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
+            self.code_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
 
     def show_tabs_spaces(self):
         """ Method to toggle the visibility of tabs and spaces."""
         # Get the current document options
-        option = self.text_document.defaultTextOption()
+        option = self.code_document.defaultTextOption()
 
         if self.action_tabs_spaces.isChecked():
             # Add tabs flag to existing flags
             option.setFlags(option.flags() | QtGui.QTextOption.ShowTabsAndSpaces)
-            self.text_document.setDefaultTextOption(option)
+            self.code_document.setDefaultTextOption(option)
         else:
             # remove tabs flag from existing flags using & ~
             option.setFlags(option.flags() & ~QtGui.QTextOption.ShowTabsAndSpaces)
-            self.text_document.setDefaultTextOption(option)
+            self.code_document.setDefaultTextOption(option)
 
     @staticmethod
     def update_py_mop():
@@ -354,7 +358,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         xml += "\n\t<kit name=\"pythonMeshOp\" restart=\"NO\">"
         # For each file add target
         for file_name in files:
-            xml += ("\n\t\t<source target=\"pythonMeshOp/examples/%s/%s\">%s</source>" % (
+            xml += ("\n\t\t<source target=\"pythonMeshOp/presets/%s/%s\">%s</source>" % (
                 folder, file_name, file_name))
         xml += ("\n\t</kit>\n\t<message button=\"Help\">%s</message>\n</package>" % message)
         # Return Text
@@ -384,7 +388,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                     ex_file_paths_app = ex_file_paths.append
 
                     ex_directory = os.path.join(self.example_folder, sel_example)
-                    ex_sep = os.path.join("examples", sel_example) + os.path.sep
+                    ex_sep = os.path.join("presets", sel_example) + os.path.sep
 
                     # Get All Files/Folders in example
                     for ex_root, ex_dirs, ex_files in os.walk(ex_directory):
@@ -429,15 +433,15 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                     # Write Package into compressed file.
                     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
                         lpk.writestr("index.xml", index_data)
-                        lpk.writestr(lpk_name + ".py", self.text_document.toPlainText())
+                        lpk.writestr(lpk_name + ".py", self.code_document.toPlainText())
 
                 elif export_type == "scene":
                     # Generate Index Data
                     index_data = self.make_index(lpk_name, (lpk_code, lpk_scene), install_msg)
 
                     # Save Scene
-                    sceneFile = os.path.join(lpk_dir, lpk_scene)
-                    lx.command("scene.saveAs", filename=sceneFile, format="$LXOB", export=False)
+                    scene_file = os.path.join(lpk_dir, lpk_scene)
+                    lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
 
                     # Since an lpk file is just a zip file containing all files and an index.xml
                     # file. We will write our files directly to a zip file.
@@ -445,15 +449,15 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                         # Write out the index.xml file so that the lpk knows how to unpack
                         lpk.writestr("index.xml", index_data)
                         # Write out the code into a .py file
-                        lpk.writestr(lpk_code, self.text_document.toPlainText())
+                        lpk.writestr(lpk_code, self.code_document.toPlainText())
                         # Write out the scene file
-                        lpk.write(sceneFile, lpk_scene)
+                        lpk.write(scene_file, lpk_scene)
 
                     # Delete Temp Scene File
-                    os.remove(sceneFile)
+                    os.remove(scene_file)
 
     def save_example(self, save_type="code"):
-        """ Method to save an example to your examples directory.
+        """ Method to save an example to your presets directory.
 
         Args:
             save_type (str): The type of save to do (code, scene).
@@ -464,7 +468,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         # If the user has given a name to save the example as
         if ok_to_save:
             # Get Code from document
-            code = self.text_document.toPlainText()
+            code = self.code_document.toPlainText()
             example_dir = os.path.join(self.example_folder, name)
 
             # Check to see if the directory exists and make it if it doesnt.
@@ -502,7 +506,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             with open(example_path, "r") as ex_file:
                 example_code = ex_file.read()
             # Set the data into the editor
-            self.text_document.setPlainText(example_code)
+            self.code_document.setPlainText(example_code)
 
         elif load_type == "scene":
             # Open the example scene
@@ -519,8 +523,40 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         # Set the outline of the editor to show the code is saved.
         self.set_status("saved")
 
+    def build_editors(self):
+        # Build COde editor
+        self.code_edit = ScriptInputWidget(self, parent=self, tabs=False)
+        self.code_edit.setObjectName("code_editor")
+        self.code_edit.setTabStopWidth(28)
+        self.code_edit.setUndoRedoEnabled(True)
+        self.code_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.code_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.code_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
+        self.code_edit.setStyleSheet(Styles.PYMOP_WINDOW)
+        self.code_document = self.code_edit.document()
+        # Set the code into the editor
+        self.code_document.setPlainText(self.code)
+        self.code_edit.error_line = self.error_tag_line
+        # Setup syntax highlighting.
+        self.highlighter_input = PythonHighlighter(self.code_document, parent=self.code_edit)
+        self.code_edit.highlightErrorLine()
+
+        # Build Syntax Tab
+        self.syntax_edit = QtGui.QPlainTextEdit()
+        self.syntax_edit.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Expanding)
+        self.syntax_edit.setTabStopWidth(28)
+        self.syntax_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.syntax_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.syntax_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)  # WordWrap
+        self.syntax_document = self.syntax_edit.document()
+        self.syntax_edit.setStyleSheet(Styles.SYNTAX_EDITOR)
+        self.syntax_edit.setReadOnly(True)
+        # Add help text
+        self.syntax_document.setPlainText(utils.get_help(utils.HELP_TEXT))
+        self.highlighter_syntax = PythonHighlighter(self.syntax_document, parent=self.syntax_edit)
+
     def build_menu(self):
-        """ Method to handle the dynamic menu for all the examples in the directory."""
+        """ Method to handle the dynamic menu for all the presets in the directory."""
         self.menu_bar = QtGui.QMenuBar()
         self.menu_bar.setContentsMargins(0, 0, 0, 0)
         menu_dict = {}
@@ -536,7 +572,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         action_pack_example = QtGui.QAction("Export Example Package", self.menu_bar,
                                             checkable=False)
         # File > Save Example
-        self.menu_file_save = QtGui.QMenu("Save Example")
+        self.menu_file_save = QtGui.QMenu("Save Preset")
         action_export_code = QtGui.QAction("Save Code as Example", self.menu_bar, checkable=False)
         action_export_scene = QtGui.QAction("Save Scene as Example", self.menu_bar,
                                             checkable=False)
@@ -590,7 +626,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.get_examples()
 
         # Examples Menu
-        self.menu_example = QtGui.QMenu("Examples")
+        self.menu_example = QtGui.QMenu("Presets")
         # Loop though Examples and add to menu
         for ex_name in self.example_list:
             # Check Directory
@@ -617,7 +653,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                     menu_dict[ex_scene] = QtGui.QAction(
                         "Open Scene: " + ex_file, self.menu_bar, icon=modo_ico, checkable=False)
                     menu_dict[ex_scene].triggered.connect(
-                        lambda example=ex_path: self.load_example(example, "scene"))
+                        lambda preset=ex_path: self.load_example(preset, "scene"))
                     ex_menu.addAction(menu_dict[ex_scene])
                 # If file is a png, assume it's the icon.
                 elif ex_file.lower().endswith(".png"):
@@ -637,12 +673,12 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             self.menu_bar.addMenu(menu_item)
 
         # set menu actions
-        self.text_edit.textChanged.connect(lambda: self.changed_text())
+        self.code_edit.textChanged.connect(lambda: self.changed_text())
         action_clear.triggered.connect(lambda: self.clearText())
-        action_save.triggered.connect(lambda: self.save_code(self.text_document))
+        action_save.triggered.connect(lambda: self.save_code(self.code_document))
         self.action_line_wrap.triggered.connect(lambda: self.set_line_wrap())
         self.action_tabs_spaces.triggered.connect(lambda: self.show_tabs_spaces())
-        self.action_use_tabs.toggled.connect(lambda check: self.text_edit.set_tabs(check))
+        self.action_use_tabs.toggled.connect(lambda check: self.code_edit.set_tabs(check))
         self.action_chan_update.triggered.connect(lambda: self.update_py_mop())
         action_syntax.triggered.connect(lambda: self.show_syntax_window())
 

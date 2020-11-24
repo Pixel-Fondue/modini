@@ -4,6 +4,7 @@ A group of helpers used to assist in various parts of pyMop
 """
 import os
 import math
+import traceback
 import lx
 import lxu
 import modo
@@ -19,6 +20,7 @@ QT_APP = None
 MODO_MAIN = None
 EDITORS = {}
 PYMOP_TYPE = None
+HELP_TEXT = None
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 IDENTITY = ((1.0, 0.0, 0.0, 0.0),
             (0.0, 1.0, 0.0, 0.0),
@@ -54,6 +56,19 @@ def dir_walk(path, count, sub=None):
             path = os.path.join(path, sub)
 
     return path
+
+
+def get_help(help):
+    """ Method to get and read the help file."""
+
+    if help:
+        return help
+    else:
+        utils_file = os.path.abspath(__file__)
+        help_path = dir_walk(utils_file, 2, ("help", "help.txt"))
+        with open(help_path, "r") as help_file:
+            help = help_file.read()
+        return help
 
 
 # Math Helpers
@@ -286,12 +301,12 @@ def get_identity(lx_mesh):
     return [item.Ident(), item.UniqueName()]
 
 
-def set_storage(storage_obj, s_list, s_type=""):
+def set_storage(data_obj, s_list, s_type=""):
     """ Method to set a storage object and dynamically update the size depending on the data
         passed in.
 
     Args:
-        storage_obj (lx.object.Storage()): The Storage object to set
+        data_obj (lx.object.Storage()): The Storage object to set
         s_list (list(data)): The array of items to set in the storage object.
         s_type (str): The type of storage to set the object to
 
@@ -300,13 +315,16 @@ def set_storage(storage_obj, s_list, s_type=""):
     """
     # if type change request
     if s_type != "":
-        storage_obj.setType(s_type)
+        data_obj.setType(s_type)
+    if isinstance(s_list, (list, tuple)):
+        data_obj.setSize(len(s_list))
+    else:
+        # If the incoming data is not a list, assume it's a single value.
+        data_obj.setSize(1)
+    data_obj.set(s_list)
 
-    storage_obj.setSize(len(s_list))
-    storage_obj.set(s_list)
 
-
-def storage_object(s_type, s_size=1):
+def storage_obj(s_type, s_size=1):
     """ Method to create a new storage object. just a light wrapped around the existing way to
         maye it shorter to write.
 
@@ -347,7 +365,6 @@ def set_line(item_name, line):
         item_name (str): The ident of the current node.
         line (int): The line number to set the error.
     """
-    print("setting line", line)
     lx.command("PythonMeshOpEditor.SetLine", meshOpID=item_name, lineID=line)
 
 
