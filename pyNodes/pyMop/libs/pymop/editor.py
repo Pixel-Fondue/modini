@@ -602,7 +602,7 @@ class ScriptInputWidget(QPlainTextEdit):
             matched_modules = [
                 x for x in all_modules if '__' not in x and x.startswith(fragment_search)]
 
-        # pymop.pymop :: cmd_scripteditor_execscript :: pymop_operator
+        # Get the pymop module to search within.
         mod = sys.modules.get("pymop_operator")
         # If no modules were found, do a dir on the actual object using eval()
         if not matched_modules:
@@ -615,18 +615,14 @@ class ScriptInputWidget(QPlainTextEdit):
                         completer_text = completer_text[:-1]
                     module = None
                     try:
-                        # Get python object
-                        print(mod, completer_text)
-                        #module = eval("mod.%s" % completer_text[:-1])
                         cur_op = mod
+                        # If completer has namespace separation, iterate each ns.
                         for sub in completer_text.split("."):
                             cur_op = getattr(cur_op, sub)
                         module = cur_op
                     except (AttributeError, SyntaxError):
-                        # Try evaluate again, without the module prefix.
-                        # Cases for this could be the string object or other python built-in's
                         try:
-                            #module = eval(completer_text)
+                            # If getattr fails, try to just evaluate the text.
                             module = eval("mod.%s" % completer_text)
                         except (AttributeError, SyntaxError):
                             pass

@@ -1,19 +1,19 @@
 # Create Matrix Storage
-Matrix_storage = utils.storageObj("f", 9)
+Matrix_storage = utils.storage_obj("f", 9)
 # Create Transform Map
-TransMapID = mapObj.New(1481003597, "Transform_mOp")
+TransMapID = map_obj.New(1481003597, "Transform_mOp")
 
 # loop through each connected particle item
-for pSystem in particleList:
+for pSystem in particle_list:
     # loop through each particle
     for particle in pSystem:
         # Get the POS attribute
         pPos = particle["POS"]
         # Get XFRM data and invert it
-        ptclMat = invertXform(particle["XFRM"])
+        ptclMat = utils.invert_xform(particle["XFRM"])
         # Create a new point from that position.
-        newVert = pointObj.New(pPos)
-        pointObj.Select(newVert)
+        newVert = point_obj.New(pPos)
+        point_obj.Select(newVert)
         # add transform map
         Matrix_storage.set(ptclMat)
-        pointObj.SetMapValue(TransMapID, Matrix_storage)
+        point_obj.SetMapValue(TransMapID, Matrix_storage)

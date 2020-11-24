@@ -1,75 +1,77 @@
+from copy import deepcopy
 import lx
 import lxifc
-
-PTCL_TBLX = lx.symbol.iTBLX_PARTICLES
 
 
 class ParticleSoup(lxifc.TriangleSoup):
     """ A Triangle Soup object lets you sample attributes of verts and triangles on surfaces.
     """
 
-    def __init__(self):
+    def __init__(self, surface):
         """ We need to first initialize a Tableau service to get the TableauVertex object. This
             will allow us to read the attributes of each vertex from the tableau. To do this, we
             need to add the features we are interested in to the TableauVertex object.
         """
+        self.seg_type = None
+        self.ptcl_sym = lx.symbol.iTBLX_PARTICLES
+        # Create list for all particle data
+        self.particles = []
+        # Initialize our storage value. We will use this offset to read the data in the Tableau.
+        self.storage_size = 0
         # Initialize the Tableau service
         self.tab_srv = lx.service.Tableau()
         # Get the TableauVertex object
-        self.tab_vert = self.tab_srv.AllocVertex()
-        # Add features we are interested in and store their id
-        self.ptcl_id = self.tab_vert.AddFeature(PTCL_TBLX, lx.symbol.sTBLX_PARTICLE_ID)
-        self.ptcl_pos = self.tab_vert.AddFeature(PTCL_TBLX, lx.symbol.sTBLX_PARTICLE_POS)
-        self.ptcl_xfrm = self.tab_vert.AddFeature(PTCL_TBLX, lx.symbol.sTBLX_PARTICLE_XFRM)
-        self.ptcl_item = self.tab_vert.AddFeature(PTCL_TBLX, lx.symbol.sTBLX_PARTICLE_ITEM)
-        self.ptcl_age = self.tab_vert.AddFeature(PTCL_TBLX, lx.symbol.sTBLX_PARTICLE_AGE)
-        # Initialize other variables
-        self.particles = []
-        self.has_id = False
-        self.has_pos = False
-        self.has_xfrm = False
-        self.has_item = False
-        self.has_age = False
-        # Initialize our offset value. We will use this offset to read the data in the Tableau.
-        self.offset = 0
+        self.tab_vert = self.tab_srv.AllocVertex()  # type: lx.object.TableauVertex
+        # Initialize the Vertex Feature service
+        self.feature_srv = lx.service.VertexFeature()
+        # Convert the incoming surface into a Tableau
+        self.surf = lx.object.TableauSurface(surface)
+        # Create a dictionary to hold all features and data.
+        self.features = {}
+        # Extract the existing features from the surface.
+        self.extract_features()
 
-    def Sample(self, tab_surface):
+    def extract_features(self):
+        """ Loops over the features that exist in the surface item and formats the data to contain
+            all necessary data to extract the data from the storage object.
+        """
+        # Loop over all features from the incoming surface.
+        for i in range(self.surf.FeatureCount(self.ptcl_sym)):
+            feature = self.surf.FeatureByIndex(self.ptcl_sym, i)  # type: str
+            # Add feature to Tableau Vertex
+            id = self.tab_vert.AddFeature(self.ptcl_sym, feature)
+            # Extract info from feature.
+            off = self.tab_vert.Lookup(self.ptcl_sym, feature)
+            ident = self.feature_srv.Lookup(self.ptcl_sym, feature)
+            size = self.feature_srv.Dimension(ident)
+            # Set feature data
+            self.features[feature] = {"offset": off, "size": size, "index": id, "ident": ident}
+            # Update the storage size.
+            self.storage_size += size
+
+    def Sample(self):
         """ Added method to handle calling the Sample method outside of this class. When we have a
             connected schematic item we will need to sample the surface os a tableau. Before we can
             sample the surface we must first check to see if any of the requested features are in
             the surface.
 
-        Args:
-            tab_surface (lx.object.TableauSurface):
-
         Returns:
             None
         """
-        # Iterate over each added feature and check to see if the incoming surface contains any
-        # of the requested features.
-        for feature_idx in (self.ptcl_id, self.ptcl_pos, self.ptcl_xfrm, self.ptcl_item,
-                            self.ptcl_age):
-            feature = tab_surface.FeatureByIndex(lx.symbol.iTBLX_PARTICLES, feature_idx)
-            if feature == lx.symbol.sTBLX_PARTICLE_ID:
-                self.has_id = True
-            elif feature == lx.symbol.sTBLX_PARTICLE_POS:
-                self.has_pos = True
-            elif feature == lx.symbol.sTBLX_PARTICLE_XFRM:
-                self.has_xfrm = True
-            elif feature == lx.symbol.sTBLX_PARTICLE_ITEM:
-                self.has_item = True
-            elif feature == lx.symbol.sTBLX_PARTICLE_AGE:
-                self.has_age = True
-
-        # Sample the incoming surface using the TableauVertex object.
-        tab_surface.SetVertex(self.tab_vert)
-
-        # Sample the surface: (Bounds to search in, scale, soup object)
-        tab_surface.Sample(tab_surface.Bound(), 1.0, self)
-
-        # It is possible custom plugins might not implement a Bounds, so we might need to pass in
-        # a really big bounding box.
-        # tab_surface.Sample(((-999.0, -999.0, -999.0), (999.0, 999.0, 999.0)), 1.0, self)
+        self.surf.SetVertex(self.tab_vert)
+        try:
+            # check if the surface contains a bounds
+            bounds = self.surf.Bound()
+        except (AttributeError, NotImplementedError):
+            # It is possible custom plugins might not implement a Bounds, so we might need to
+            # pass in a really big bounding box.
+            bounds = ((-999, -999, -999), (999, 999, 999))
+        except Exception as e:
+            # If we get here, the error is unexpected, print it out.
+            print("Bounds Error:", e)
+        finally:
+            # Lastly, lets sample the particles.
+            self.surf.Sample(bounds, 1, self)
 
     def soup_Segment(self, seg_id, seg_type):
         """ This is called before each segment is iterated over. We use this to skip over segment
@@ -84,44 +86,39 @@ class ParticleSoup(lxifc.TriangleSoup):
         Returns:
             (bool): If this segment is a point
         """
+        self.seg_type = seg_type
         return seg_type == lx.symbol.iTBLX_SEG_POINT
 
-    def soup_Vertex(self, storage):
-        """ This gets called for every vertex in a segment. The incoming storage object is just a
-            large array with all of the requested data bundled together. To extract the data we need
-            to know how many individual values are in a feature and pull data. To do that we will
-            use an offset value that we increment for every value.
+    def soup_Vertex(self, storage_obj):
+        """This gets called for every vertex in a segment.
+
+        Notes:
+            The incoming storage object is just a large array with all of the requested data bundled
+            together. We will use the features offsets and size to extract the values data.
 
         Args:
-            storage (lx.object.Storage): List of data in the tableau segment.
+            storage_obj (lx.object.Storage): List of data in the tableau segment.
 
         Returns:
             (bool): Successfully read data.
         """
-        storage.setType("f")
-        storage.setSize(15)
+        # Make sure we are only operating on points.
+        if self.seg_type != lx.symbol.iTBLX_SEG_POINT:
+            return True
+        # Update the storage size and type.
+        storage_obj.setType("f")
+        storage_obj.setSize(self.storage_size)
         ptcl_data = {}
-        offset = 0
-        if storage.size() > 0:
-            if self.has_id:
-                ptcl_data["ID"] = storage[offset]
-                offset += 1
-            if self.has_pos:
-                ptcl_data["POS"] = (storage[offset], storage[offset + 1], storage[offset + 2])
-                offset += 3
-            if self.has_xfrm:
-                ptcl_data["XFRM"] = (storage[offset + 0], storage[offset + 3], storage[offset + 6],
-                                     storage[offset + 1], storage[offset + 4], storage[offset + 7],
-                                     storage[offset + 2], storage[offset + 5], storage[offset + 8])
-                offset += 9
-            if self.has_item:
-                ptcl_data["ITEM"] = storage[offset]
-                offset += 1
-            if self.has_age:
-                ptcl_data["AGE"] = storage[offset]
-                offset += 1
-
-            self.particles.append(ptcl_data)
+        for feature in self.features:  # type: dict
+            data = self.features.get(feature)  # type: dict
+            # Get the value from the array
+            # offset |-- size ---|
+            # [n, n, n, n, n, n, n, n, n]
+            ptcl_data[feature] = storage_obj.get()[data["offset"]:data["offset"] + data["size"]]
+        # Add to our particles list, this will be the list that will be accessible to the operators.
+        self.particles.append(deepcopy(ptcl_data))
+        # Clear the potentially large temp dataset.
+        ptcl_data = None
         return True
 
     def soup_Polygon(self, v0, v1, v2):

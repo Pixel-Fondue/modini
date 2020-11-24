@@ -1,7 +1,7 @@
 # python
 import sys
 import traceback
-
+from collections import namedtuple
 import lx
 import lxifc
 import lxu
@@ -21,6 +21,7 @@ READ = lx.symbol.fECHAN_READ
 WRITE = lx.symbol.fECHAN_WRITE
 MESH_SRV = lx.service.Mesh()
 SCENE_SRV = lxu.service.Scene()
+user_channel = namedtuple("user_channel", "index symbol name storage type")
 
 
 class PyMopInstance(lxifc.PackageInstance):
@@ -249,9 +250,9 @@ class PyMopModifier(lxifc.Modifier):
 
         # Schematic mesh inputs
         self.mesh_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.MESH_GRAPH))
-        for mesh_graph_id in range(self.mesh_graphs.RevCount(item)):
+        for mesh_graph_id in range(self.mesh_graphs.RevCount(mop_item)):
             # get mesh graph
-            mesh_graph = self.mesh_graphs.RevByIndex(item, mesh_graph_id)
+            mesh_graph = self.mesh_graphs.RevByIndex(mop_item, mesh_graph_id)
             # add the meshGraphs index to a list
             mesh_idx_app(self._add(mesh_graph, lx.symbol.sICHAN_MESH_MESH, READ))
             # Increment mesh count
@@ -259,9 +260,9 @@ class PyMopModifier(lxifc.Modifier):
 
         # Schematic curve inputs
         self.curve_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.CURV_GRAPH))
-        for curve_graph_id in range(self.curve_graphs.RevCount(item)):
+        for curve_graph_id in range(self.curve_graphs.RevCount(mop_item)):
             # get curve graph
-            crv_graph = self.curve_graphs.RevByIndex(item, curve_graph_id)
+            crv_graph = self.curve_graphs.RevByIndex(mop_item, curve_graph_id)
             # add the curveGraphs index to a list
             curve_idx_app(self._add(crv_graph, lx.symbol.sICHAN_MESH_CURVE_GROUP, READ))
             # increment curve count
@@ -269,9 +270,9 @@ class PyMopModifier(lxifc.Modifier):
 
         # Schematic falloff inputs
         self.falloff_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.FALL_GRAPH))
-        for falloff_graph_id in range(self.falloff_graphs.RevCount(item)):
+        for falloff_graph_id in range(self.falloff_graphs.RevCount(mop_item)):
             # get curve graph
-            fall_graph = self.falloff_graphs.RevByIndex(item, falloff_graph_id)
+            fall_graph = self.falloff_graphs.RevByIndex(mop_item, falloff_graph_id)
             # add the curveGraphs index to a list
             falloff_idx_app(self._add(fall_graph, lx.symbol.sICHAN_FALLOFF_FALLOFF, READ))
             # increment curve count
@@ -279,9 +280,9 @@ class PyMopModifier(lxifc.Modifier):
 
         # Schematic particle inputs
         self.ptcl_graphs = lx.object.ItemGraph(self._scene.GraphLookup(SCHEM.PTCL_GRAPH))
-        for ptcl_graph_id in range(self.ptcl_graphs.RevCount(item)):
+        for ptcl_graph_id in range(self.ptcl_graphs.RevCount(mop_item)):
             # get particle item
-            self.ptcl_graph = self.ptcl_graphs.RevByIndex(item, ptcl_graph_id)
+            self.ptcl_graph = self.ptcl_graphs.RevByIndex(mop_item, ptcl_graph_id)
             particle_item = lx.object.ParticleItem(self.ptcl_graph)
             if particle_item.test():
                 # Prepare the particle to be read
@@ -308,7 +309,9 @@ class PyMopModifier(lxifc.Modifier):
 
             if chan_name not in bypass_list:
                 chan_index = self._add(item, chan_name, READ)
-                u_chan_idx_app([chan_index, chan_symbol, chan_name, chan_storage, chan_type])
+                chan_data = user_channel(index=chan_index, symbol=chan_symbol, name=chan_name,
+                                         storage=chan_storage, type=chan_type)
+                u_chan_idx_app(chan_data)
 
             # Increment channel count
             self.chan_cnt += 1
@@ -399,25 +402,26 @@ class PyMopModifier(lxifc.Modifier):
             # cast evaluation into a tableau
             tab_surf = lx.object.TableauSurface(ptcl_eval)
             # initialize a particle soup
-            ptcl_soup = ParticleSoup()
+            ptcl_soup = ParticleSoup(tab_surf)
             # use the soup to sample the tableau
-            ptcl_soup.Sample(tab_surf)
+            ptcl_soup.Sample()
             # add the sampled particles to a list
             particle_list_app(ptcl_soup.particles)
 
-        for channel in self.u_chan_idx_list:
-            # List: [index, symbol, name, storage, type ]
-            if channel[1] in Types.double:
-                mesh_op.channel_dict[channel[2]] = self._attr.GetFlt(channel[0])
-            elif channel[1] in Types.integer:
-                mesh_op.channel_dict[channel[2]] = self._attr.GetInt(channel[0])
-            elif channel[1] in Types.string:
-                mesh_op.channel_dict[channel[2]] = self._attr.GetString(channel[0])
-            elif channel[1] == "matrix4":
-                mesh_op.channel_dict[channel[2]] = lx.object.Matrix(self._attr.Value(channel[0], 0))
-            elif channel[1] == "quaternion":
-                mesh_op.channel_dict[channel[2]] = lx.object.Quaternion(
-                    self._attr.Value(channel[0], 0))
+        # Get user channels (Input only)
+        for channel in self.u_chan_idx_list:  # type: user_channel
+            if channel.symbol in Types.double:
+                mesh_op.channel_dict[channel.name] = self._attr.GetFlt(channel.index)
+            elif channel.symbol in Types.integer:
+                mesh_op.channel_dict[channel.name] = self._attr.GetInt(channel.index)
+            elif channel.symbol in Types.string:
+                mesh_op.channel_dict[channel.name] = self._attr.GetString(channel.index)
+            elif channel.symbol == "matrix4":
+                mesh_op.channel_dict[channel.name] = lx.object.Matrix(
+                    self._attr.Value(channel.index, 0))
+            elif channel.symbol == "quaternion":
+                mesh_op.channel_dict[channel.name] = lx.object.Quaternion(
+                    self._attr.Value(channel.index, 0))
 
 
 class PyMopServer(lxifc.EvalModifier):
