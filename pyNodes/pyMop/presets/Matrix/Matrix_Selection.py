@@ -1,19 +1,17 @@
-# Set Points to matrix
-
 # Get the matrix Channel
-transMat = userChannels.get('TransformMat')
+transMat = user_channels.get('TransformMat')
 
 # Initialize pointVisitor
-pointVis = pointVisitorObj(pointObj, 'pass', 'pass')
-pointObj.Enumerate(mode, pointVis, 0)
-pntIndex = pointVis.point_idx
+point_vis = point_visitor_obj(point_obj)
+point_obj.Enumerate(sel_mode, point_vis, 0)
+pnt_index = point_vis.point_idx
 
 # Loop over all points and multiply them by the matrix.
-for pInd in pntIndex:
-    pointObj.SelectByIndex(pInd)
+for p_idx in pnt_index:
+    point_obj.SelectByIndex(p_idx)
     # Get the current point position
-    pPos = pointObj.Pos()
+    cur_pos = point_obj.Pos()
     # Multiply with Matrix to move points
-    nPos = transMat.MultiplyVector(pPos)
+    new_pos = transMat.MultiplyVector(cur_pos)
     # Set the new point positions
-    pointObj.SetPos(nPos)
+    point_obj.SetPos(new_pos)

@@ -360,7 +360,7 @@ def get_identity(lx_mesh):
     return [item.Ident(), item.UniqueName()]
 
 
-def set_storage(data_obj, s_list, s_type=""):
+def set_storage(data_obj, s_list, s_type=None):
     """ Method to set a storage object and dynamically update the size depending on the data
         passed in.
 
@@ -373,14 +373,16 @@ def set_storage(data_obj, s_list, s_type=""):
         None
     """
     # if type change request
-    if s_type != "":
+    if s_type:
         data_obj.setType(s_type)
+    # If we are given a list.
     if isinstance(s_list, (list, tuple)):
         data_obj.setSize(len(s_list))
+        data_obj.set(s_list)
     else:
         # If the incoming data is not a list, assume it's a single value.
         data_obj.setSize(1)
-    data_obj.set(s_list)
+        data_obj.set([s_list])
 
 
 def storage_obj(s_type, s_size=1):
@@ -526,9 +528,20 @@ def get_channel(item, channel):
     Returns:
         (any): Value of the channel.
     """
-    chan_read = item.Context().Channels("edit", 0.0)  # type: lxu.object.ChannelRead
+    item.ReadAction("edit")
+    item.ReadEvaluated(0.0)
     chan_id = item.ChannelLookup(channel)
-    return chan_read.Value(item, chan_id)
+    value = item.ChannelValue(chan_id)
+    # Check if value is Matrix or Quaternion
+    chan_type = item.ChannelEvalType(chan_id)
+    if chan_type == "matrix4":
+        value = lx.object.Matrix(value).Get4()
+    elif chan_type == "quaternion":
+        value = lx.object.Quaternion(value).GetAngleAxis()
+    else:
+        value = item.ChannelValue(chan_id)
+
+    return value
 
 
 def set_channel(item, channel, value):

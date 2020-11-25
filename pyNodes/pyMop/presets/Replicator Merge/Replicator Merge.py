@@ -1,27 +1,26 @@
-sCount = meshObj.PointCount()
-matrixMult = Matrix4._matrix_vectorMultiply
+pnt_count = mesh_obj.PointCount()
+matrix_mult = Matrix4._matrix_vectorMultiply
 
 # loop through each connected particle item
-for pSystem in particleList:
+for ptcl_sys in particle_list:
     # loop through each particle
-    for particle in pSystem:
+    for particle in ptcl_sys:
         # Get the POS particle attribute
-        pPos = particle['POS']
+        ptcl_pos = particle.get("pos")
         # Get the XFRM particle attribute
-        ptclMat = utils.invertXform(particle['XFRM'], asList=False)
+        ptcl_mat = utils.list_to_mat(particle.get("xfrm"))
         # create a transform matrix
-        transMat = utils.makeTransform(ptclMat.inverted(), pPos)
-
+        trans_mat = utils.make_transform(ptcl_mat.inverted(), ptcl_pos)
         # Get Point count of mesh Input 0
-        mPCnt = meshList[0].PointCount()
+        mesh_pnt_count = mesh_list[0].PointCount()
         # Merge the mesh into the meshObj
-        meshObj.Merge(meshList[0], lx.symbol.f_MESHMERGE_ALL)
+        mesh_obj.Merge(mesh_list[0], lx.symbol.f_MESHMERGE_ALL)
         # Get Id's for setting position
-        sID = meshObj.PointCount() - mPCnt
-        for mPoint in range(mPCnt):
+        point_offset = mesh_obj.PointCount() - mesh_pnt_count
+        for mesh_pnt in range(mesh_pnt_count):
             # Select the new point
-            pointObj.SelectByIndex(sID + mPoint)
+            point_obj.SelectByIndex(point_offset + mesh_pnt)
             # Multiply Ne points position py the particles transform
-            nPos = utils.matrixMult(transMat, pointObj.Pos())
+            new_pos = matrix_mult(trans_mat, point_obj.Pos())
             # Set the new Position
-            pointObj.SetPos(nPos)
+            point_obj.SetPos(new_pos)

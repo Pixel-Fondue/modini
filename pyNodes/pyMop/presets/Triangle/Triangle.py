@@ -7,11 +7,11 @@ pointID_2 = point_obj.New((0, 1, 0))
 pointID_3 = point_obj.New((0, 0, 1))
 
 # Define Face Type
-polyType = lx.symbol.iPTYP_FACE
+poly_type = lx.symbol.iPTYP_FACE
 
 # Prep Points
-newPolyPts = [pointID_1, pointID_2, pointID_3]
-utils.set_storage(points_storage, newPolyPts)
+new_poly_pts = [pointID_1, pointID_2, pointID_3]
+utils.set_storage(points_storage, new_poly_pts)
 
 # Create Poly (polyObj already defined)
-newPoly = poly_obj.New(polyType, points_storage, len(newPolyPts), 0)
+new_poly = poly_obj.New(poly_type, points_storage, len(new_poly_pts), 0)

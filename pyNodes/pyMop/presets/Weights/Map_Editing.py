@@ -23,6 +23,8 @@ for point_idx in range(mesh_obj.PointCount()):
     # Set remapped weight value
     utils.set_storage(float_storage, remap_val)
     point_obj.SetMapValue(weight_map_id, float_storage)
+    # Blend color.
+    blend = color_a.lerp(color_b, remap_val)
     # Set lerp input RGB color
-    utils.set_storage(vector_storage, color_a.lerp(color_b, remap_val))
+    utils.set_storage(vector_storage, list(blend))
     point_obj.SetMapValue(color_map_id, vector_storage)

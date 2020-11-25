@@ -6,6 +6,7 @@ from collections import namedtuple
 import lx
 import lxifc
 import lxu
+import modo
 from modo.mathutils import Vector3, Matrix3, Matrix4
 
 import pymop
@@ -16,7 +17,6 @@ from pymop.schematic import bless_schematics
 from pymop.visitors import PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor
 # Load in Custom Classes
 from pymop_extra import *
-
 
 READ = lx.symbol.fECHAN_READ
 WRITE = lx.symbol.fECHAN_WRITE
