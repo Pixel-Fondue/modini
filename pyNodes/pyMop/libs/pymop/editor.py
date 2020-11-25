@@ -193,8 +193,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
     def highlightErrorLine(self):
         """Override: Formats the properties for any error lines."""
-        extraSelections = []
-        print(self.show_error)
+        extra_selections = []
         if self.show_error and not self.isReadOnly():
             if self.error_line != 0:
                 selection = QtGui.QTextEdit.ExtraSelection()
@@ -210,11 +209,9 @@ class ScriptInputWidget(QPlainTextEdit):
 
                 selection.cursor = cursor
                 selection.cursor.clearSelection()
-                extraSelections.append(selection)
+                extra_selections.append(selection)
 
-                print("highlighting extra")
-
-        self.setExtraSelections(extraSelections)
+        self.setExtraSelections(extra_selections)
 
     def keyPressEvent(self, event):
         """Get the active key being pressed.
@@ -625,7 +622,10 @@ class ScriptInputWidget(QPlainTextEdit):
                             # If getattr fails, try to just evaluate the text.
                             module = eval("mod.%s" % completer_text)
                         except (AttributeError, SyntaxError):
-                            pass
+                            try:
+                                module = eval(completer_text)
+                            except (AttributeError, SyntaxError):
+                                pass
 
                     if module:
                         # Get help string
@@ -728,12 +728,15 @@ class PythonHighlighter(QSyntaxHighlighter):
         ]
 
         # preDefined Functions
-        self.pre_funk = ["set_storage", "storage_obj", "get_vector_chan",
-                         "get_identity", "remap", "invert_xform", "make_transform",
-                         "list_to_mat", "quat_slerp", "matrix_to_list", "lerpf", "dir_walk",
-                         "get_help", "check_tags", "set_line", "set_tag", "get_tag", "get_mesh",
-                         "get_scene_item", "get_selected_mop", "get_channel", "set_channel"
-                         ]
+        self.pre_funk = [
+            "set_storage", "storage_obj", "get_vector_chan", "get_identity", "remap",
+            "invert_xform", "make_transform", "list_to_mat", "quat_slerp", "matrix_to_list",
+            "lerpf", "dir_walk", "get_help", "check_tags", "set_line", "set_tag", "get_tag",
+            "get_mesh", "get_scene_item", "get_selected_mop", "get_channel", "set_channel",
+        ]
+
+        # Built-ins
+        self.built_ins = __builtins__.keys()
 
         # Python keywords
         self.keywords = [
@@ -833,6 +836,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             "string": self.format(self.get_user_color("string")),
             "string2": self.format(self.get_user_color("string2")),
             "comment": self.format(self.get_user_color("comment"), "italic"),
+            "whitespace": self.format(self.get_user_color("whitespace")),
             "self": self.format(self.get_user_color("self"), "italic"),
             "predef": self.format(self.get_user_color("predef")),
             "numbers": self.format(self.get_user_color("numbers"))
@@ -853,8 +857,9 @@ class PythonHighlighter(QSyntaxHighlighter):
         rules += [(r"\b%s\b" % w, 0, self.STYLES["keyword"]) for w in self.keywords]
         rules += [(r"\b%s\b" % w, 0, self.STYLES["predef"]) for w in self.pre_defs]
         rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.pre_funk]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.built_ins]
         rules += [(r"%s" % o, 0, self.STYLES["operator"]) for o in self.operators]
-        rules += [(r"%s" % o, 0, self.STYLES["comment"]) for o in self.tabSpaces]
+        rules += [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.tabSpaces]
         rules += [(r"%s" % b, 0, self.STYLES["brace"]) for b in self.braces]
 
         # All other rules
@@ -930,21 +935,17 @@ class PythonHighlighter(QSyntaxHighlighter):
 class PyMopDocstring(QtGui.QMainWindow):
 
     def __init__(self, docstring, name=None, parent=None):
-        print("Initializing")
         super(PyMopDocstring, self).__init__(parent)
         self.window().setAttribute(Qt.WA_DeleteOnClose, True)
         if sys.platform == "darwin":
             # Make the window stay on top (only needed on mac)
             self.setWindowFlags(self.windowFlags() | Qt.Tool)
-
         # Create new window to display the docstring.
         docstring_edit = QtGui.QPlainTextEdit()
         docstring_edit.setPlainText(docstring)
         self.setCentralWidget(docstring_edit)
-
         if name:
             self.setWindowTitle(name)
-        print("showing window")
         self.show()
 
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 from zipfile import ZipFile, ZIP_DEFLATED
+import json
 import sys
 import os
 import lx
@@ -169,15 +170,15 @@ class PyMopEditorGUI(QtGui.QMainWindow):
 
         # Get folders
         py_mop_file = os.path.abspath(__file__)
-        self.example_folder = utils.dir_walk(py_mop_file, 2, "presets")
+        self.preset_folder = utils.dir_walk(py_mop_file, 2, "presets")
         self.icon_folder = utils.dir_walk(py_mop_file, 2, "icons")
         # Initialize self attributes
         self.current_status = None
-        self.example_list = None
+        self.preset_list = None
         self.menu_bar = None
         self.menu_file = None
         self.menu_edit = None
-        self.menu_example = None
+        self.menu_preset = None
         self.menu_help = None
         self.menu_file_export = None
         self.menu_file_save = None
@@ -192,9 +193,10 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         utils.check_tags(self.mop_item)
 
         # Get the command from the DESC tag
-        cmd = utils.get_tag(self.mop_item, "DESC")
-        # Get the line from the ERRO tag.
-        error_line = utils.get_tag(self.mop_item, "ERRO")
+        self.info = utils.get_tag(self.mop_item, "DESC")
+        cmd = utils.get_channel(self.mop_item, "code")
+        # Get the line from the ERRORS dict.
+        error_line = utils.ERRORS.get(self.mop_item.Ident(), 0)
         # Set the error line of the editor from the ERRO tag
         self.error_tag_line = int(error_line)
 
@@ -226,8 +228,10 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.build_editors()
 
         # Assign the code editor a tab
-        self.tabs.addTab(self.code_edit, "Code")
-        self.tabs.addTab(self.syntax_edit, "Help")
+        self.tabs.addTab(self.code_edit, "Python Code")
+        self.tabs.addTab(self.note_edit, "Notes")
+        self.tabs.addTab(self.info_edit, "Operator Info")
+        self.tabs.addTab(self.syntax_edit, "Syntax Help")
 
         # Widget for user input
         self.input_widget = QtGui.QWidget()
@@ -256,14 +260,14 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         # Display the window
         self.show()
 
-    def get_examples(self):
+    def get_presets(self):
         """ Method the get a list of all presets in the example folder."""
         # return the directories in the presets folder
-        if os.path.isdir(self.example_folder):
-            ex_dir_list = os.listdir(self.example_folder)
+        if os.path.isdir(self.preset_folder):
+            ex_dir_list = os.listdir(self.preset_folder)
             # Check to see if example is a directory
-            self.example_list = [
-                x for x in ex_dir_list if (os.path.isdir(os.path.join(self.example_folder, x)))]
+            self.preset_list = [
+                x for x in ex_dir_list if (os.path.isdir(os.path.join(self.preset_folder, x)))]
 
     @staticmethod
     def _print(test_edit):
@@ -371,15 +375,16 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             export_type (str): The type of export to do (code, example).
         """
         if export_type == "example":
-            examples = os.listdir(self.example_folder)
+            # Export an existing example directory.
+            presets = os.listdir(self.preset_folder)
             # Ask the user where the example files are
             sel_example, ok_to_save = QtGui.QInputDialog.getItem(
-                self.input_widget, "Export Example", "Select Example", examples, editable=False)
+                self.input_widget, "Export Example", "Select Example", presets, editable=False)
             if ok_to_save:
                 # If the user has selected an example, ask where to save the .lpk file.
-                lpk_path = modo.dialogs.customFile("fileSave", "Export PyMop Package",
-                                                   ("Package", "Zip"), ("Package File", "Zip File"),
-                                                   ext=("lpk", "zip"))
+                lpk_path = modo.dialogs.customFile(
+                    "fileSave", "Export PyMop Package", ("Package", "Zip"),
+                    ("Package File", "Zip File"), ext=("lpk", "zip"))
                 if lpk_path:
                     # If the user has chosen an export path, lets generate the lpk
                     ex_files_list = []
@@ -387,7 +392,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                     ex_file_paths = []
                     ex_file_paths_app = ex_file_paths.append
 
-                    ex_directory = os.path.join(self.example_folder, sel_example)
+                    ex_directory = os.path.join(self.preset_folder, sel_example)
                     ex_sep = os.path.join("presets", sel_example) + os.path.sep
 
                     # Get All Files/Folders in example
@@ -414,103 +419,103 @@ class PyMopEditorGUI(QtGui.QMainWindow):
 
         else:
             # If the user has selected an example, ask where to save the .lpk file.
-            lpk_path = modo.dialogs.customFile("fileSave", "Export PyMop Package",
-                                               ("Package", "Zip"), ("Package File", "Zip File"),
-                                               ext=("lpk", "zip"))
+            lpk_path = modo.dialogs.customFile(
+                "fileSave", "Export PyMop Package", ("Package", "Zip"),
+                ("Package File", "Zip File"), ext=("lpk", "zip"))
             if lpk_path:
                 lpk_file = os.path.basename(lpk_path)
                 lpk_name = os.path.splitext(lpk_file)[0]
                 lpk_code = lpk_name + ".py"
+                lpk_info = "info.json"
                 lpk_scene = lpk_name + ".lxo"
                 lpk_dir = os.path.dirname(lpk_file)
+                lpk_files = [lpk_code]
 
                 install_msg = "Package will be available after you re-open the pyMop Editor."
 
-                if export_type == "code":
-                    # Generate Index Data
-                    index_data = self.make_index(lpk_name, lpk_code, install_msg)
-
-                    # Write Package into compressed file.
-                    with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
-                        lpk.writestr("index.xml", index_data)
-                        lpk.writestr(lpk_name + ".py", self.code_document.toPlainText())
-
-                elif export_type == "scene":
-                    # Generate Index Data
-                    index_data = self.make_index(lpk_name, (lpk_code, lpk_scene), install_msg)
-
-                    # Save Scene
+                if export_type == "scene":
+                    # Save Scene into temp location
                     scene_file = os.path.join(lpk_dir, lpk_scene)
                     lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
+                    lpk_files.append(lpk_scene)
 
-                    # Since an lpk file is just a zip file containing all files and an index.xml
-                    # file. We will write our files directly to a zip file.
-                    with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
-                        # Write out the index.xml file so that the lpk knows how to unpack
-                        lpk.writestr("index.xml", index_data)
-                        # Write out the code into a .py file
-                        lpk.writestr(lpk_code, self.code_document.toPlainText())
-                        # Write out the scene file
+                # Generate Index Data
+                index_data = self.make_index(lpk_name, lpk_files, install_msg)
+
+                # Since an lpk file is just a zip file containing all files and an index.xml
+                # file. We will write our files directly to a zip file.
+                with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
+                    # Write out the index.xml file so that the lpk knows how to unpack.
+                    lpk.writestr("index.xml", index_data)
+                    # Write out the code into a .py file.
+                    lpk.writestr(lpk_code, self.code_document.toPlainText())
+                    # Write out the operator info into a .json file.
+                    lpk.writestr(lpk_info, utils.get_info(self.mop_item))
+                    if export_type == "scene":
+                        # Write out the scene file.
                         lpk.write(scene_file, lpk_scene)
-
                     # Delete Temp Scene File
                     os.remove(scene_file)
 
-    def save_example(self, save_type="code"):
+    def save_preset(self, save_type="code"):
         """ Method to save an example to your presets directory.
 
         Args:
             save_type (str): The type of save to do (code, scene).
         """
         # get user input
-        name, ok_to_save = QtGui.QInputDialog.getText(self.input_widget, "Save Example",
-                                                      "Example Name:")
+        name, ok_to_save = QtGui.QInputDialog.getText(
+            self.input_widget, "Save Example", "Example Name:")
         # If the user has given a name to save the example as
         if ok_to_save:
             # Get Code from document
             code = self.code_document.toPlainText()
-            example_dir = os.path.join(self.example_folder, name)
+            preset_dir = os.path.join(self.preset_folder, name)
 
             # Check to see if the directory exists and make it if it doesnt.
-            example_exists = os.path.exists(example_dir)
-            if not example_exists:
-                os.makedirs(example_dir)
+            preset_exists = os.path.exists(preset_dir)
+            if not preset_exists:
+                os.makedirs(preset_dir)
 
-            if save_type == "code":
-                # Save Code
-                code_file = os.path.join(example_dir, (name + ".py"))
-                with open(code_file, "w") as exCode:
-                    exCode.write(code)
+            # Save Code: Code is saved for all items
+            code_file = os.path.join(preset_dir, name + ".py")
+            with open(code_file, "w") as preset_code:
+                preset_code.write(code)
+            # Save channel
+            operator_info = utils.get_info(self.mop_item)
+            json_file = os.path.join(preset_dir, name + ".json")
+            with open(json_file, "w") as preset_info:
+                preset_info.write(operator_info)
 
-            elif save_type == "scene":
-                # Save Code
-                code_file = os.path.join(example_dir, (name + ".py"))
-                with open(code_file, "w") as exCode:
-                    exCode.write(code)
-                # Save Scene
-                scene_file = os.path.join(example_dir, (name + ".lxo"))
+            if save_type == "scene":
+                # Save Scene as lxo
+                scene_file = os.path.join(preset_dir, name + ".lxo")
                 lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
 
-    def load_example(self, example, load_type="code"):
+    def load_preset(self, preset_file, load_type="code"):
         """ Method to load an example into your current editor or scene.
 
         Args:
-            example (str): The name of the example to load.
+            preset_file (str): The name of the example to load.
             load_type (str): The type of save to do (code, scene).
         """
         # Get file path of the example
-        example_path = os.path.join(self.example_folder, example)
+        info_file = utils.dir_walk(preset_file, 0, "info.json")
 
-        if load_type == "code":
-            # read in text data
-            with open(example_path, "r") as ex_file:
-                example_code = ex_file.read()
+        if load_type == "code" and os.path.exists(preset_file):
+            # read in code data
+            with open(preset_file, "r") as ex_file:
+                preset_code = ex_file.read()
             # Set the data into the editor
-            self.code_document.setPlainText(example_code)
-
+            self.code_document.setPlainText(preset_code)
+            # read in json data
+            if os.path.exists(info_file):
+                with open(info_file, "r") as data_file:
+                    preset_info = json.load(data_file)
+                utils.apply_preset(self.mop_item, preset_info)
         elif load_type == "scene":
             # Open the example scene
-            lx.command("scene.open", filename=example_path, mode="normal")
+            lx.command("scene.open", filename=preset_file, mode="normal")
 
     def save_code(self, note):
         """ Method to save the code onto the pyMop item
@@ -518,13 +523,13 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         Args:
             note (QPlainTextEdit): The editor to get the code from.
         """
-        lx.command(SERVER_NAME + ".SetCode", meshOpID=self.mop_item.Ident(),
-                   pythonCode=note.toPlainText())
+        # Store the current python code
+        utils.set_channel(self.mop_item, "code", note.toPlainText())
         # Set the outline of the editor to show the code is saved.
         self.set_status("saved")
 
     def build_editors(self):
-        # Build COde editor
+        # Build Code editor
         self.code_edit = ScriptInputWidget(self, parent=self, tabs=False)
         self.code_edit.setObjectName("code_editor")
         self.code_edit.setTabStopWidth(28)
@@ -541,8 +546,22 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.highlighter_input = PythonHighlighter(self.code_document, parent=self.code_edit)
         self.code_edit.highlightErrorLine()
 
+        # Build Notes
+        self.note_edit = QtGui.QPlainTextEdit()
+        self.note_edit.setObjectName("note_editor")
+        self.note_edit.setTabStopWidth(28)
+        self.note_edit.setUndoRedoEnabled(True)
+        self.note_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.note_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.note_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
+        self.note_edit.setStyleSheet(Styles.PYMOP_WINDOW)
+        self.note_document = self.note_edit.document()
+        # Set the code into the editor
+        self.note_document.setPlainText(self.info)
+
         # Build Syntax Tab
         self.syntax_edit = QtGui.QPlainTextEdit()
+        self.syntax_edit.setObjectName("syntax_editor")
         self.syntax_edit.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Expanding)
         self.syntax_edit.setTabStopWidth(28)
         self.syntax_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
@@ -554,6 +573,21 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         # Add help text
         self.syntax_document.setPlainText(utils.get_help(utils.HELP_TEXT))
         self.highlighter_syntax = PythonHighlighter(self.syntax_document, parent=self.syntax_edit)
+
+        # build Info Tab
+        self.info_edit = QtGui.QPlainTextEdit()
+        self.info_edit.setObjectName("info_editor")
+        self.info_edit.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Expanding)
+        self.info_edit.setTabStopWidth(28)
+        self.info_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.info_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.info_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)  # WordWrap
+        self.info_document = self.info_edit.document()
+        self.info_edit.setStyleSheet(Styles.SYNTAX_EDITOR)
+        self.info_edit.setReadOnly(True)
+        # Add help text
+        self.info_document.setPlainText(utils.get_info(self.mop_item))
+        self.highlighter_info = PythonHighlighter(self.info_document, parent=self.info_edit)
 
     def build_menu(self):
         """ Method to handle the dynamic menu for all the presets in the directory."""
@@ -623,45 +657,45 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         action_save.setIcon(py_save_ico)
 
         # Get Examples
-        self.get_examples()
+        self.get_presets()
 
-        # Examples Menu
-        self.menu_example = QtGui.QMenu("Presets")
+        # Presets Menu
+        self.menu_preset = QtGui.QMenu("Presets")
         # Loop though Examples and add to menu
-        for ex_name in self.example_list:
+        for preset_name in self.preset_list:
             # Check Directory
-            ex_dir_list = os.listdir(os.path.join(self.example_folder, ex_name))
+            preset_dirs = os.listdir(os.path.join(self.preset_folder, preset_name))
             # Create Sub Menu
-            ex_menu = QtGui.QMenu(ex_name)
-            ex_code = ex_name + "_Code"
-            ex_scene = ex_name + "_Scene"
+            preset_menu = QtGui.QMenu(preset_name)
+            preset_code = preset_name + "_Code"
+            preset_scene = preset_name + "_Scene"
 
             # check for code
-            for ex_file in sorted(ex_dir_list):
-                ex_path = os.path.join(self.example_folder, ex_name, ex_file)
+            for preset_file in sorted(preset_dirs):
+                preset_path = os.path.join(self.preset_folder, preset_name, preset_file)
                 # If file is a .py or .txt then treat it as code.
-                if ex_file.lower().endswith((".py", ".txt")):
+                if preset_file.lower().endswith((".py", ".txt")):
                     # Build code Actions
-                    menu_dict[ex_code] = QtGui.QAction(
-                        "Replace Code: " + ex_file, self.menu_bar, icon=py_mop_ico, checkable=False)
-                    menu_dict[ex_code].triggered.connect(
-                        lambda example=ex_path: self.load_example(example, "code"))
-                    ex_menu.addAction(menu_dict[ex_code])
+                    menu_dict[preset_code] = QtGui.QAction(
+                        "Replace Code: " + preset_file, self.menu_bar, icon=py_mop_ico, checkable=False)
+                    menu_dict[preset_code].triggered.connect(
+                        lambda preset=preset_path: self.load_preset(preset, "code"))
+                    preset_menu.addAction(menu_dict[preset_code])
                 # If file is an lxo, allow it to be opened.
-                elif ex_file.lower().endswith(".lxo"):
+                elif preset_file.lower().endswith(".lxo"):
                     # Build scene Actions
-                    menu_dict[ex_scene] = QtGui.QAction(
-                        "Open Scene: " + ex_file, self.menu_bar, icon=modo_ico, checkable=False)
-                    menu_dict[ex_scene].triggered.connect(
-                        lambda preset=ex_path: self.load_example(preset, "scene"))
-                    ex_menu.addAction(menu_dict[ex_scene])
+                    menu_dict[preset_scene] = QtGui.QAction(
+                        "Open Scene: " + preset_file, self.menu_bar, icon=modo_ico, checkable=False)
+                    menu_dict[preset_scene].triggered.connect(
+                        lambda preset=preset_path: self.load_preset(preset, "scene"))
+                    preset_menu.addAction(menu_dict[preset_scene])
                 # If file is a png, assume it's the icon.
-                elif ex_file.lower().endswith(".png"):
+                elif preset_file.lower().endswith(".png"):
                     # Create and add the icon to the menu item
-                    example_ico = QtGui.QIcon(ex_path)
-                    ex_menu.setIcon(example_ico)
+                    preset_ico = QtGui.QIcon(preset_path)
+                    preset_menu.setIcon(preset_ico)
             # Add example to the example menu.
-            self.menu_example.addMenu(ex_menu)
+            self.menu_preset.addMenu(preset_menu)
 
         # Help menu items
         self.menu_help = QtGui.QMenu("Help")
@@ -669,7 +703,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.menu_help.addAction(action_syntax)
 
         # Add items to menu bar
-        for menu_item in [self.menu_file, self.menu_edit, self.menu_example, self.menu_help]:
+        for menu_item in [self.menu_file, self.menu_edit, self.menu_preset, self.menu_help]:
             self.menu_bar.addMenu(menu_item)
 
         # set menu actions
@@ -682,8 +716,8 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.action_chan_update.triggered.connect(lambda: self.update_py_mop())
         action_syntax.triggered.connect(lambda: self.show_syntax_window())
 
-        action_export_code.triggered.connect(lambda: self.save_example("code"))
-        action_export_scene.triggered.connect(lambda: self.save_example("scene"))
+        action_export_code.triggered.connect(lambda: self.save_preset("code"))
+        action_export_scene.triggered.connect(lambda: self.save_preset("scene"))
         action_pack_code.triggered.connect(lambda: self.export_package("code"))
         action_pack_scene.triggered.connect(lambda: self.export_package("scene"))
         action_pack_example.triggered.connect(lambda: self.export_package("example"))

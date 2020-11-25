@@ -47,10 +47,17 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
         """
         # Cast the COM object into an lx AddChannel object.
         add_chan = lxu.object.AddChannel(add_chan)
+        # Add Code channel
+        add_chan.NewChannel("code", lx.symbol.sTYPE_STRING)
 
-        # Add toggle to enable/disable code execution
-        add_chan.NewChannel(Channels.iATTR_EXEC, lx.symbol.sTYPE_BOOLEAN)
-        add_chan.SetDefault(0, 0)
+    def cui_UIHints(self, name, chan_hint):
+
+        if name == "code":
+            hints = lx.object.UIHints(chan_hint)
+            if utils.EXPANDED:
+                hints.TextLines(12)
+            else:
+                hints.TextLines(6)
 
     def pkg_TestInterface(self, guid):
         """ This method is required so that nexus knows what instance of this package to support.
@@ -80,7 +87,6 @@ class PyMeshOperation(lxifc.MeshOperation):
     def __init__(self):
 
         self._pythonCode = ""
-        self.eval_ok = True
         self.input_mesh_matrix = None
         self.channel_dict = {}
         self.mesh_list = []
@@ -120,13 +126,9 @@ class PyMeshOperation(lxifc.MeshOperation):
         """
         mesh_obj = lx.object.Mesh(mesh)
 
-        executable = self._pythonExecute
-
         # Get meshOp Item
         mop_item = lx.object.Item(self._item)
-
-        # Get the core code. The pyMop editor will write out the code to the DESC tag of the node.
-        exec_python = utils.get_tag(mop_item, "DESC")
+        # Recast userVectorChannels
         get_vector_chan = self.userVectorChannels
 
         # Rename accessors to make working in the editor clean.
@@ -150,11 +152,11 @@ class PyMeshOperation(lxifc.MeshOperation):
         user_vector_channels = self.userVectorChannels
         scene_time = self._Time
 
-        # If there is any code available and evaluation is ok, lets do it!
-        if len(exec_python) > 0 and self.eval_ok and executable:
+        # If there is any code available, lets do it!
+        if len(self._pythonCode) > 0:
             try:
                 # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
-                exec exec_python
+                exec self._pythonCode
 
                 # By default we just update the mesh. Users may need to update other aspects in
                 # their own code.
@@ -180,8 +182,8 @@ class PyMeshOperation(lxifc.MeshOperation):
                 except:
                     lx.out(traceback.format_exc())
 
-        elif executable:
-            lx.out("PyMop:", mop_item.UniqueName(), "has error skipping execution!")
+        else:
+            lx.out("PyMop:", mop_item.UniqueName(), "has no code skipping execution!")
 
     def mop_SetTransform(self, matrix):
         """ Method that MODO uses to return the matrix of the input geometry.
@@ -211,7 +213,7 @@ class PyMopModifier(lxifc.Modifier):
         self._add = self._eval.AddChannelName
         self._ptclSrv = lx.service.Particle()
         self._item = item
-        self._time_index = self._eval.ReadTime()
+        self.idx_time = self._eval.ReadTime()
         self._scene = lx.object.Item(item).Context()
 
         # Convert item to modo item
@@ -241,8 +243,8 @@ class PyMopModifier(lxifc.Modifier):
 
         # Mesh Output
         self._output_index = self._add(item, lx.symbol.sICHAN_MESHOP_OBJ, WRITE)
-        # User Values
-        self._execute_index = self._add(item, Channels.iATTR_EXEC, READ)
+        # Python Code Channel
+        self.idx_code = self._add(item, "code", READ)
         # User Channels
         self.chan_cnt = 0
         self.u_chan_idx_list = []
@@ -293,8 +295,7 @@ class PyMopModifier(lxifc.Modifier):
                 self.particle_cnt += 1
 
         # User Channels
-        bypass_list = ["meshOpObj", "enable", "selectionType", "pythonCode", "pythonExecute",
-                       "useWorldXfrm"]
+
         # get the meshOp item and loop through all channels
         lx_object = lx.object.Item(item)
         for chan_id in range(lx_object.ChannelCount()):
@@ -303,11 +304,10 @@ class PyMopModifier(lxifc.Modifier):
             chan_type = lx_object.ChannelType(chan_id)
             try:
                 chan_storage = lx_object.ChannelStorageType(chan_id)
-            except Exception as e:
-                print("Storage Error:", e)
+            except:
                 chan_storage = None
 
-            if chan_name not in bypass_list:
+            if chan_name not in utils.BYPASS_CHAN:
                 chan_index = self._add(item, chan_name, READ)
                 chan_data = user_channel(index=chan_index, symbol=chan_symbol, name=chan_name,
                                          storage=chan_storage, type=chan_type)
@@ -359,12 +359,12 @@ class PyMopModifier(lxifc.Modifier):
         val_ref.SetObject(mesh_op)
 
         # Default Values
-        mesh_op._Time = self._attr.GetFlt(self._time_index)
+        mesh_op._Time = self._attr.GetFlt(self.idx_time)
         mesh_op._item = self._item
         mesh_op._scene = self._scene
+        mesh_op._pythonCode = self._attr.GetString(self.idx_code)
 
         # User Values
-        mesh_op._pythonExecute = self._attr.GetFlt(self._execute_index)
         # List objects for Mesh inputs
         mesh_list_app = mesh_op.mesh_list.append
         # List objects for Curve inputs

@@ -102,6 +102,7 @@ class ResetPyMopColors(lxu.command.BasicCommand):
         lx.command("user.value", name="pyMop.string", value="0.9255 0.4628 0.0")
         lx.command("user.value", name="pyMop.string2", value="0.4 0.4549 0.4824")
         lx.command("user.value", name="pyMop.comment", value="0.4 0.4549 0.4824")
+        lx.command("user.value", name="pyMop.whitespace", value="0.2586 0.2972 0.3165")
         lx.command("user.value", name="pyMop.self", value="0.4 0.851 0.9373")
         lx.command("user.value", name="pyMop.predef", value="0.4 0.851 0.9373")
         lx.command("user.value", name="pyMop.numbers", value="1.0 0.8039 0.1333")
@@ -116,6 +117,8 @@ class SetPythonCode(lxu.command.BasicCommand):
 
         self.dyna_Add("meshOpID", lx.symbol.sTYPE_STRING)
         self.dyna_Add("pythonCode", lx.symbol.sTYPE_STRING)
+        # Make code optional, by default we will set the code on utils.ACTIVE_PYMOP_CODE
+        self.dyna_SetFlags(1, lx.symbol.fCMDARG_OPTIONAL)
 
     def cmd_Flags(self):
         """ Allow for command to be undoable """
@@ -126,17 +129,54 @@ class SetPythonCode(lxu.command.BasicCommand):
         return True
 
     def basic_Execute(self, msg, flags):
-        if self.dyna_IsSet(0) and self.dyna_IsSet(1):
+        if self.dyna_IsSet(0):
+            # Get the item id to set the code on.
             item_id = self.dyna_String(0, 0)
-            code = self.dyna_String(1, 0)
-
             item = utils.get_scene_item(item_id)
+            if self.dyna_IsSet(1):
+                # If we are passing in code, use that instead.
+                code = self.dyna_String(1, "# python")
+            else:
+                code = utils.ACTIVE_PYMOP_CODE
             # Save the code into the DESC tag.
-            utils.set_tag(item, tag="DESC", value=code)
-            # update MeshOp
-            if utils.get_channel(item, "pythonExecute"):
-                utils.set_channel(item, "pythonExecute", False)
-                utils.set_channel(item, "pythonExecute", True)
+            # utils.set_tag(item, tag="DESC", value=code)
+            print("setting:", item, item.Ident())
+            try:
+                utils.set_channel(item, "code", code)
+            except Exception as e:
+                print e
+
+
+class ExpandPythonCode(lxu.command.BasicCommand):
+    """ Basic command that sets the error line on the given node
+    """
+
+    def __init__(self):
+        lxu.command.BasicCommand.__init__(self)
+
+        self.dyna_Add("expand", lx.symbol.sTYPE_BOOLEAN)
+        self.dyna_SetFlags(0, lx.symbol.fCMDARG_QUERY)
+
+    def cmd_Flags(self):
+        """ Allow for command to be undoable """
+        return lx.symbol.fCMD_UI | lx.symbol.fCMD_UNDO
+
+    def basic_Enable(self, msg):
+        # TODO: Add licensing here.
+        return True
+
+    def basic_Execute(self, msg, flags):
+        # Get the passed in value
+        expanded = self.dyna_Bool(0, 0)
+        # Update the utils constant
+        utils.EXPANDED = expanded
+
+    def cmd_Query(self, index, vaQuery):
+        value_array = lx.object.ValueArray(vaQuery)
+
+        value_array.AddInt(utils.EXPANDED)
+
+        return True
 
 
 class SetErrorLine(lxu.command.BasicCommand):
@@ -155,19 +195,22 @@ class SetErrorLine(lxu.command.BasicCommand):
         return True
 
     def basic_Execute(self, msg, flags):
-        # Make sure both variables are set.
-        if self.dyna_IsSet(0) and self.dyna_IsSet(1):
-            item_id = self.dyna_String(0, 0)
-            line = self.dyna_String(1, 0)
 
-            item = utils.get_scene_item(item_id)
-            gui.set_editor_error(item.UniqueName(), line)
+        item_id = self.dyna_String(0, 0)
+        line = self.dyna_String(1, 0)
+
+        # update the Error dict.
+        utils.ERRORS[item_id] = line
+
+        item = utils.get_scene_item(item_id)
+        gui.set_editor_error(item.UniqueName(), line)
 
 
 lx.bless(PyMopEditorCommand, SERVER_NAME)
 lx.bless(SetPythonCode, (SERVER_NAME + ".SetCode"))
 lx.bless(SetErrorLine, (SERVER_NAME + ".SetLine"))
 lx.bless(ResetPyMopColors, (SERVER_NAME + ".ResetColor"))
+lx.bless(ExpandPythonCode, SERVER_NAME + ".expand")
 
 # Initialize the listener to close any windows
 scene_close_listener = PyMopSessionListener()

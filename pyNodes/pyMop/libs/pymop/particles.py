@@ -39,13 +39,13 @@ class ParticleSoup(lxifc.TriangleSoup):
         for i in range(self.surf.FeatureCount(self.ptcl_sym)):
             feature = self.surf.FeatureByIndex(self.ptcl_sym, i)  # type: str
             # Add feature to Tableau Vertex
-            id = self.tab_vert.AddFeature(self.ptcl_sym, feature)
+            idx = self.tab_vert.AddFeature(self.ptcl_sym, feature)
             # Extract info from feature.
             off = self.tab_vert.Lookup(self.ptcl_sym, feature)
             ident = self.feature_srv.Lookup(self.ptcl_sym, feature)
             size = self.feature_srv.Dimension(ident)
             # Set feature data
-            self.features[feature] = {"offset": off, "size": size, "index": id, "ident": ident}
+            self.features[feature] = {"offset": off, "size": size, "index": idx, "ident": ident}
             # Update the storage size.
             self.storage_size += size
 

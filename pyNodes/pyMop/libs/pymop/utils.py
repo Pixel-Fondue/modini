@@ -4,24 +4,30 @@ A group of helpers used to assist in various parts of pyMop
 """
 import os
 import math
-import traceback
+import json
 import lx
 import lxu
-import modo
+from modo.dialogs import yesNo
 from modo import Matrix3, Matrix4, Quaternion
 
 # Global services
 MESH_SRV = lx.service.Mesh()
 SCENE_SRV = lxu.service.Scene()
+CMD_SRV = lx.service.Command()
+PLAT_SRV = lx.service.Platform()
 SCENE_SEL = lxu.select.SceneSelection()
 ITEM_SEL = lxu.select.ItemSelection()
 # Global values
 QT_APP = None
 MODO_MAIN = None
 EDITORS = {}
+ERRORS = {}
+ACTIVE_PYMOP_CODE = ""
+EXPANDED = False
 PYMOP_TYPE = None
 HELP_TEXT = None
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
+BYPASS_CHAN = ["meshOpObj", "enable", "selectionType", "useWorldXfrm", "code"]
 IDENTITY = ((1.0, 0.0, 0.0, 0.0),
             (0.0, 1.0, 0.0, 0.0),
             (0.0, 0.0, 1.0, 0.0),
@@ -71,6 +77,59 @@ def get_help(help):
         return help
 
 
+def get_info(mop_item):
+    info = {
+        "modo": "{}.{}v{}".format(PLAT_SRV.AppVersionMajor(),
+                                  PLAT_SRV.AppVersionMinor(),
+                                  PLAT_SRV.AppVersionSP()),
+        "notes": get_tag(mop_item, "DESC"),
+        "channels": get_formatted_channels(mop_item)
+    }
+    return json.dumps(info, indent=4)
+
+
+def apply_preset(item, preset_info):
+    """
+
+    Args:
+        item (lxu.object.Item):
+        preset_info (dict):
+    """
+
+    preset_channels = preset_info.get("channels")
+    if preset_channels:
+        title = "Replace User Channels"
+        message = "Would you like to reset user channels?"
+        d = yesNo(title, message)
+        if d == "yes":
+            pass
+        else:
+            pass
+    print(preset_info)
+
+
+def get_formatted_channels(item):
+    """ Formats all channels in a given item.
+
+    Args:
+        item (lxu.object.Item):
+
+    Returns:
+        (dict): Formatted channel data
+    """
+    channels = {}
+    for chan in item.ChannelList():
+        if chan in BYPASS_CHAN:
+            continue
+        chan_data = {}
+        chan_data["index"] = item.ChannelLookup(chan)
+        chan_data["type"] = item.ChannelType(chan_data["index"])
+        chan_data["type_name"] = item.ChannelEvalType(chan_data["index"])
+        chan_data["value"] = get_channel(item, chan)
+        channels[chan] = chan_data
+    return channels
+
+
 # Math Helpers
 def make_transform(rot_matrix, position_vect):
     """ Method to combine a rotation matrix3 and a position vector3 into a matrix4 transform
@@ -101,31 +160,31 @@ def matrix_to_list(matrix, m_type="column"):
     Returns:
         (Matrix4 set): The list matrix
     """
-    MatSize = len(matrix)
-    MatList = None
+    mat_size = len(matrix)
+    mat_list = None
 
     if m_type == "column":
-        if MatSize == 3:
-            MatList = [matrix[0][0], matrix[1][0], matrix[2][0],
-                       matrix[0][1], matrix[1][1], matrix[2][1],
-                       matrix[0][2], matrix[1][2], matrix[2][2]]
-        elif MatSize == 4:
-            MatList = [matrix[0][0], matrix[1][0], matrix[2][0], matrix[3][0],
-                       matrix[0][1], matrix[1][1], matrix[2][1], matrix[3][1],
-                       matrix[0][2], matrix[1][2], matrix[2][2], matrix[3][2],
-                       matrix[0][3], matrix[1][3], matrix[2][3], matrix[3][3]]
+        if mat_size == 3:
+            mat_list = [matrix[0][0], matrix[1][0], matrix[2][0],
+                        matrix[0][1], matrix[1][1], matrix[2][1],
+                        matrix[0][2], matrix[1][2], matrix[2][2]]
+        elif mat_size == 4:
+            mat_list = [matrix[0][0], matrix[1][0], matrix[2][0], matrix[3][0],
+                        matrix[0][1], matrix[1][1], matrix[2][1], matrix[3][1],
+                        matrix[0][2], matrix[1][2], matrix[2][2], matrix[3][2],
+                        matrix[0][3], matrix[1][3], matrix[2][3], matrix[3][3]]
 
     elif m_type == "row":
-        if MatSize == 3:
-            MatList = [matrix[0][0], matrix[0][1], matrix[0][2],
-                       matrix[1][0], matrix[1][1], matrix[1][2],
-                       matrix[2][0], matrix[2][1], matrix[2][2]]
-        elif MatSize == 4:
-            MatList = [matrix[0][0], matrix[0][1], matrix[0][2], matrix[0][3],
-                       matrix[1][0], matrix[1][1], matrix[1][2], matrix[1][3],
-                       matrix[2][0], matrix[2][1], matrix[2][2], matrix[2][3],
-                       matrix[3][0], matrix[3][1], matrix[3][2], matrix[3][3]]
-    return MatList
+        if mat_size == 3:
+            mat_list = [matrix[0][0], matrix[0][1], matrix[0][2],
+                        matrix[1][0], matrix[1][1], matrix[1][2],
+                        matrix[2][0], matrix[2][1], matrix[2][2]]
+        elif mat_size == 4:
+            mat_list = [matrix[0][0], matrix[0][1], matrix[0][2], matrix[0][3],
+                        matrix[1][0], matrix[1][1], matrix[1][2], matrix[1][3],
+                        matrix[2][0], matrix[2][1], matrix[2][2], matrix[2][3],
+                        matrix[3][0], matrix[3][1], matrix[3][2], matrix[3][3]]
+    return mat_list
 
 
 def list_to_mat(matrix_list, m_type="column"):
@@ -138,29 +197,29 @@ def list_to_mat(matrix_list, m_type="column"):
     Returns:
         (Matrix4 or Matrix3): The modo matrix item
     """
-    MatSize = len(matrix_list)
-    Matrix = None
+    mat_size = len(matrix_list)
+    matrix = None
     if m_type == "column":
-        if MatSize == 9:
-            Matrix = Matrix3([[matrix_list[0], matrix_list[3], matrix_list[6]],
+        if mat_size == 9:
+            matrix = Matrix3([[matrix_list[0], matrix_list[3], matrix_list[6]],
                               [matrix_list[1], matrix_list[4], matrix_list[7]],
                               [matrix_list[2], matrix_list[5], matrix_list[8]]])
-        elif MatSize == 16:
-            Matrix = Matrix4([[matrix_list[0], matrix_list[4], matrix_list[8], matrix_list[12]],
+        elif mat_size == 16:
+            matrix = Matrix4([[matrix_list[0], matrix_list[4], matrix_list[8], matrix_list[12]],
                               [matrix_list[1], matrix_list[5], matrix_list[9], matrix_list[13]],
                               [matrix_list[2], matrix_list[6], matrix_list[10], matrix_list[14]],
                               [matrix_list[3], matrix_list[7], matrix_list[11], matrix_list[15]]])
     if m_type == "row":
-        if MatSize == 9:
-            Matrix = Matrix3([[matrix_list[0], matrix_list[1], matrix_list[2]],
+        if mat_size == 9:
+            matrix = Matrix3([[matrix_list[0], matrix_list[1], matrix_list[2]],
                               [matrix_list[3], matrix_list[4], matrix_list[5]],
                               [matrix_list[6], matrix_list[7], matrix_list[8]]])
-        elif MatSize == 16:
-            Matrix = Matrix4([[matrix_list[0], matrix_list[1], matrix_list[2], matrix_list[3]],
+        elif mat_size == 16:
+            matrix = Matrix4([[matrix_list[0], matrix_list[1], matrix_list[2], matrix_list[3]],
                               [matrix_list[4], matrix_list[5], matrix_list[6], matrix_list[7]],
                               [matrix_list[8], matrix_list[9], matrix_list[10], matrix_list[11]],
                               [matrix_list[12], matrix_list[13], matrix_list[14], matrix_list[15]]])
-    return Matrix
+    return matrix
 
 
 def invert_xform(matrix_list, as_list=True):
@@ -336,26 +395,22 @@ def storage_obj(s_type, s_size=1):
         storageObj (lx.object.storage): The storage object
     """
     # Create Storage
-    storageObj = lx.object.storage(s_type, s_size)
+    storage_obj = lx.object.storage(s_type, s_size)
 
-    return storageObj
+    return storage_obj
 
 
 def check_tags(item):
-    """ Method to make sure that the DESC and ERRO tags exist on the modo_item.
+    """ Method to make sure that the DESC tag exist on the modo_item.
 
     Args:
         item (lxu.object.Item): THe item to check tags on.
     """
     # Get encoded tags
-    erro_tag = lxu.lxID4("ERRO")
     desc_tag = lxu.lxID4("DESC")
     if item.GetTag(desc_tag) is None:
         tag = lx.object.StringTag(item)
         tag.Set(desc_tag, "")
-    if item.GetTag(erro_tag) is None:
-        tagError = lx.object.StringTag(item)
-        tagError.Set(erro_tag, str(0))
 
 
 def set_line(item_name, line):
@@ -380,9 +435,9 @@ def set_tag(item, tag, value):
         # If just a name was passed in, get the item.
         item = get_scene_item(item)
     if item:
-        tagID = lxu.lxID4(tag)
+        tag_id = lxu.lxID4(tag)
         tag = lx.object.StringTag(item)
-        tag.Set(tagID, str(value))
+        tag.Set(tag_id, str(value))
 
 
 def get_tag(item, tag):
@@ -396,9 +451,9 @@ def get_tag(item, tag):
         # If just a name was passed in, get the item.
         item = get_scene_item(item)
     if item:
-        tagID = lxu.lxID4(tag)
+        tag_id = lxu.lxID4(tag)
         tag = lx.object.StringTag(item)
-        return tag.Get(tagID)
+        return tag.Get(tag_id)
 
 
 def get_mesh(item, write=False):
@@ -471,9 +526,9 @@ def get_channel(item, channel):
     Returns:
         (any): Value of the channel.
     """
-    item.ReadEvaluated(0.0)
-    channel_index = item.ChannelLookup(channel)
-    return item.ChannelValue(channel_index)
+    chan_read = item.Context().Channels("edit", 0.0)  # type: lxu.object.ChannelRead
+    chan_id = item.ChannelLookup(channel)
+    return chan_read.Value(item, chan_id)
 
 
 def set_channel(item, channel, value):
@@ -484,7 +539,7 @@ def set_channel(item, channel, value):
         channel (str): Name of the channel to set.
         value (any): Value to set the channel to.
     """
-    if isinstance(value, str):
+    if isinstance(value, (str, unicode)):
         # Strings can only be set in setup mode.
         action = lx.symbol.s_ACTIONLAYER_SETUP
     else:
@@ -493,9 +548,31 @@ def set_channel(item, channel, value):
     channel_write = lx.object.ChannelWrite(channel_read)
     # Get the channel ID
     channel_index = item.ChannelLookup(channel)
-    if isinstance(value, str):
+    # Since we might be outside of a command lets wrap this up in its own command block to be safe.
+    CMD_SRV.BlockBegin("Setting channel: {} to {}".format(channel, value), lx.symbol.fCMDBLOCK_STEPUNDO)
+    if isinstance(value, (str, unicode)):
         channel_write.String(item, channel_index, value)
     if isinstance(value, (int, long, bool)):
         channel_write.Integer(item, channel_index, value)
     if isinstance(value, float):
         channel_write.Double(item, channel_index, value)
+    # Wrap up the Command Block
+    CMD_SRV.BlockEnd()
+
+
+def set_unknown_chan(item, channel, value):
+    """ Method to set the channel on an item in which you dont know the value type.
+
+   Args:
+       item (lxu.object.Item): Item to set the channel on.
+       channel (str): Name of the channel to set.
+       value (any): Value to set the channel to.
+   """
+    # Since we might be outside of a command lets wrap this up in its own command block to be safe.
+    CMD_SRV.BlockBegin("Setting channel: {} to {}".format(channel, value), 0)
+    action = "setup" if isinstance(value, str) else "edit"
+    item.WriteAction(action)
+    chan_id = item.ChannelLookup(channel)
+    item.SetChannel(chan_id, value)
+    # Wrap up the Command Block
+    CMD_SRV.BlockEnd()
