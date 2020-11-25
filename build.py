@@ -3,7 +3,7 @@ import os
 import shutil
 
 install_path = os.path.expanduser(r"~\AppData\Roaming\Luxology\Kits")
-install_path = os.path.expanduser("~/Documents/nike_managed_data/modo/Kits")
+#install_path = os.path.expanduser("~/Documents/nike_managed_data/modo/Kits")
 
 # The name of the kit to copy over
 nodes = {"pyMop": "pythonMeshOperator", "pyExpress": "pythonExpress"}

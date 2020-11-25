@@ -700,18 +700,6 @@ class ScriptInputWidget(QPlainTextEdit):
     def completerHighlightChanged(self, highlighted):
         self.current_completion = highlighted
 
-    def get_traceback_line_error(self, tracebackStr):
-        final_line = None
-        for line in tracebackStr.split("\n"):
-            if "File \"<string>\", line" in line:
-                final_line = line
-        if final_line is None:
-            return 0
-        try:
-            return final_line.split(",")[1].split(" ")[2]
-        except IndexError:
-            return 0
-
 
 class PythonHighlighter(QSyntaxHighlighter):
     # Syntax highlighter for the Python language.
@@ -721,10 +709,10 @@ class PythonHighlighter(QSyntaxHighlighter):
         QSyntaxHighlighter.__init__(self, document)
 
         self.pre_defs = [
-            "point_obj", "poly_obj", "map_obj", "mesh_obj", "mesh_list", "Matrix3", "Matrix4",
+            "point_obj", "poly_obj", "map_obj", "mesh_obj", "mesh_list", "Matrix3", "Matrix4", "lx",
             "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV"
             "point_visitor_obj", "poly_visitor_obj", "map_visitor_obj", "visitor_obj", "Vector3",
-            "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lx", "lxu",
+            "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lxu", "json",
         ]
 
         # preDefined Functions
@@ -735,17 +723,15 @@ class PythonHighlighter(QSyntaxHighlighter):
             "get_mesh", "get_scene_item", "get_selected_mop", "get_channel", "set_channel",
         ]
 
-        # Built-ins
+        # Built-ins: Get the already defined objects
         self.built_ins = __builtins__.keys()
 
         # Python keywords
         self.keywords = [
-            "and", "assert", "break", "class", "continue", "def",
-            "del", "elif", "else", "except", "exec", "finally",
-            "for", "from", "global", "if", "import", "in",
-            "is", "lambda", "not", "or", "pass", "print",
-            "raise", "return", "try", "while", "yield",
-            "None", "True", "False",
+            "and", "assert", "break", "class", "continue", "def", "del", "elif", "else", "except",
+            "exec", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "not",
+            "or", "pass", "print", "raise", "return", "try", "while", "yield", "None", "True",
+            "False",
         ]
 
         # Python operators
@@ -766,7 +752,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             r"\{", r"\}", r"\(", r"\)", r"\[", r"\]",
         ]
         # tabs and spaces
-        self.tabSpaces = ["\\t", " "]
+        self.white_space = ["\\t", " "]
 
         # Initialize the rules for coloring
         self.makeRules()
@@ -859,7 +845,7 @@ class PythonHighlighter(QSyntaxHighlighter):
         rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.pre_funk]
         rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.built_ins]
         rules += [(r"%s" % o, 0, self.STYLES["operator"]) for o in self.operators]
-        rules += [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.tabSpaces]
+        rules += [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.white_space]
         rules += [(r"%s" % b, 0, self.STYLES["brace"]) for b in self.braces]
 
         # All other rules

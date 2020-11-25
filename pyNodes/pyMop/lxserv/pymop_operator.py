@@ -1,5 +1,6 @@
 # python
 import sys
+import json
 import traceback
 from collections import namedtuple
 import lx
@@ -51,13 +52,17 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
         add_chan.NewChannel("code", lx.symbol.sTYPE_STRING)
 
     def cui_UIHints(self, name, chan_hint):
+        """ Updates the channel hint object.
 
+        Args:
+            name (str): The name of the channel to set the hit for.
+            chan_hint (lx.object.Unknown): The channel Hint Object.
+        """
         if name == "code":
             hints = lx.object.UIHints(chan_hint)
-            if utils.EXPANDED:
-                hints.TextLines(12)
-            else:
-                hints.TextLines(6)
+            # Set the height of the properties editor.
+            # Looks like 10 is the max.
+            hints.TextLines(10)
 
     def pkg_TestInterface(self, guid):
         """ This method is required so that nexus knows what instance of this package to support.
@@ -94,7 +99,7 @@ class PyMeshOperation(lxifc.MeshOperation):
         self.falloff_list = []
         self.particle_list = []
 
-    def userVectorChannels(self, chan_name, chan_type='XYZ'):
+    def userVectorChannels(self, chan_name, chan_type="XYZ"):
         """ Method to return the values of a vector type object. Since a vector is really three
             channels that are wrapped in one, you can't just get the value outright.
 
