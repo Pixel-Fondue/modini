@@ -546,8 +546,8 @@ class ScriptInputWidget(QPlainTextEdit):
                      "particle_list": "__builtin__.list.", "user_channels": "__builtin__.dict.",
                      "storage_obj": "lx.object.storage.", "Vector3": "modo.mathutils.Vector3.",
                      "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
-                     "scene": "lxu.object.Scene.",
-                     "mop_item": "lx.object.Item.", "falloff_list": "__builtin__.list.",
+                     "scene": "lxu.object.Scene.", "mop_matrix": "lx.object.Matrix.",
+                     "mop_item": "lxu.object.Item.", "falloff_list": "__builtin__.list.",
                      "utils": "pymop.utils.", "MESH_SRV": "lxu.service.Mesh.",
                      "SCENE_SRV": "lxu.service.Scene."}
 
@@ -710,9 +710,10 @@ class PythonHighlighter(QSyntaxHighlighter):
 
         self.pre_defs = [
             "point_obj", "poly_obj", "map_obj", "mesh_obj", "mesh_list", "Matrix3", "Matrix4", "lx",
-            "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV"
+            "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV",
             "point_visitor_obj", "poly_visitor_obj", "map_visitor_obj", "visitor_obj", "Vector3",
             "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lxu", "json",
+            "mop_matrix",
         ]
 
         # preDefined Functions

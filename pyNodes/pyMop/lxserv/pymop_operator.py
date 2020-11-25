@@ -21,6 +21,7 @@ from pymop_extra import *
 READ = lx.symbol.fECHAN_READ
 WRITE = lx.symbol.fECHAN_WRITE
 MESH_SRV = lx.service.Mesh()
+VALUE_SRV = lx.service.Value()
 SCENE_SRV = lxu.service.Scene()
 user_channel = namedtuple("user_channel", "index symbol name storage type")
 
@@ -129,17 +130,21 @@ class PyMeshOperation(lxifc.MeshOperation):
                               lxu.utils.decodeID4(tag_type) = "VRTX"
             sel_mode (int): Mark mode for dealing with selections. lx.symbol.iMARK_ANY
         """
-        mesh_obj = lx.object.Mesh(mesh)
+        # If we have no code to execute, bail.
+        if len(self._pythonCode) < 2:
+            return True
+
+        mesh_obj = lxu.object.Mesh(mesh)
 
         # Get meshOp Item
-        mop_item = lx.object.Item(self._item)
+        mop_item = lxu.object.Item(self._item)
         # Recast userVectorChannels
         get_vector_chan = self.userVectorChannels
 
         # Rename accessors to make working in the editor clean.
-        poly_obj = lx.object.Polygon(mesh_obj.PolygonAccessor())
-        point_obj = lx.object.Point(mesh_obj.PointAccessor())
-        map_obj = lx.object.MeshMap(mesh_obj.MeshMapAccessor())
+        poly_obj = lxu.object.Polygon(mesh_obj.PolygonAccessor())
+        point_obj = lxu.object.Point(mesh_obj.PointAccessor())
+        map_obj = lxu.object.MeshMap(mesh_obj.MeshMapAccessor())
 
         # Initialize Visitors
         point_visitor_obj = PyMopPointVisitor
@@ -149,46 +154,42 @@ class PyMeshOperation(lxifc.MeshOperation):
 
         # Prep variables for editor
         scene = self._scene
+        scene_time = self._Time
         mesh_list = self.mesh_list
         curve_list = self.curve_list
         falloff_list = self.falloff_list
-        particle_list = self.particle_list
         user_channels = self.channel_dict
+        particle_list = self.particle_list
+        mop_matrix = self.input_mesh_matrix
         user_vector_channels = self.userVectorChannels
-        scene_time = self._Time
 
-        # If there is any code available, lets do it!
-        if len(self._pythonCode) > 0:
+        try:
+            # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
+            exec self._pythonCode
+
+            # By default we just update the mesh. Users may need to update other aspects in
+            # their own code.
+            mesh_obj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
+
+            # If execution was successful, clear the error line.
+            utils.set_line(mop_item.Ident(), 0)
+
+        except Exception as e:
+            # If we run into an error we need to alert the user and show the error in the
             try:
-                # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
-                exec self._pythonCode
-
-                # By default we just update the mesh. Users may need to update other aspects in
-                # their own code.
-                mesh_obj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
-
-                # If execution was successful, clear the error line.
-                utils.set_line(mop_item.Ident(), 0)
-
-            except Exception as e:
-                # If we run into an error we need to alert the user and show the error in the
-                try:
-                    # Try to parse the error and set the error line.
-                    exc_type, exc_obj, exc_tb = sys.exc_info()
-                    # Get the last traceback line number:
-                    while exc_tb is not None:
-                        line_error = exc_tb.tb_lineno
-                        exc_tb = exc_tb.tb_next
-                    # Print info to console.
-                    lx.out("Error on line {} for: ({})".format(line_error, mop_item.UniqueName()))
-                    lx.out(traceback.format_exc())
-                    # If editor is open highlight the line.
-                    utils.set_line(mop_item.Ident(), line_error)
-                except:
-                    lx.out(traceback.format_exc())
-
-        else:
-            lx.out("PyMop:", mop_item.UniqueName(), "has no code skipping execution!")
+                # Try to parse the error and set the error line.
+                exc_type, exc_obj, exc_tb = sys.exc_info()
+                # Get the last traceback line number:
+                while exc_tb is not None:
+                    line_error = exc_tb.tb_lineno
+                    exc_tb = exc_tb.tb_next
+                # Print info to console.
+                lx.out("Error on line {} for: ({})".format(line_error, mop_item.UniqueName()))
+                lx.out(traceback.format_exc())
+                # If editor is open highlight the line.
+                utils.set_line(mop_item.Ident(), line_error)
+            except:
+                lx.out(traceback.format_exc())
 
     def mop_SetTransform(self, matrix):
         """ Method that MODO uses to return the matrix of the input geometry.
@@ -197,7 +198,11 @@ class PyMeshOperation(lxifc.MeshOperation):
             matrix (matrix): The transformation matrix of the input geometry.
             ((1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (0.0, 0.0, 0.0, 1.0))
         """
-        self.input_mesh_matrix = matrix
+        # Create a matrix value
+        mop_matrix = lxu.object.Matrix(VALUE_SRV.CreateValue(lx.symbol.sTYPE_MATRIX4))
+        # Set the matrix value to the incoming matrix
+        mop_matrix.Set4(matrix)
+        self.input_mesh_matrix = mop_matrix
 
 
 class PyMopModifier(lxifc.Modifier):
