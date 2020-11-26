@@ -1,0 +1,25 @@
+{
+    "channels": {
+        "lift": {
+            "index": 5, 
+            "mode_id": 0, 
+            "name": "Lift", 
+            "type_name": "gradstack", 
+            "value": null, 
+            "mode": "scalar", 
+            "type": 3
+        }, 
+        "multiplier": {
+            "index": 6, 
+            "mode_id": 0, 
+            "name": "Multiplier", 
+            "type_name": "float", 
+            "value": 0.1, 
+            "mode": "scalar", 
+            "type": 2
+        }
+    }, 
+    "message": "", 
+    "notes": "", 
+    "modo": "13.2v1"
+}

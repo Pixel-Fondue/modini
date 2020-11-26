@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 from zipfile import ZipFile, ZIP_DEFLATED
+from collections import OrderedDict
 import json
 import sys
 import os
@@ -511,8 +512,11 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             # read in json data
             if os.path.exists(info_file):
                 with open(info_file, "r") as data_file:
-                    preset_info = json.load(data_file)
+                    preset_info = json.load(data_file, object_pairs_hook=OrderedDict)
                 utils.apply_preset(self.mop_item, preset_info)
+            # Update ui to save text and update the channesl
+            self.update_py_mop()
+            self.save_code(self.code_document)
         elif load_type == "scene":
             # Open the example scene
             lx.command("scene.open", filename=preset_file, mode="normal")

@@ -3,6 +3,7 @@
 A group of helpers used to assist in various parts of pyMop
 """
 from copy import deepcopy
+from collections import OrderedDict
 import os
 import math
 import json
@@ -85,14 +86,14 @@ def get_help(help):
 
 
 def get_info(mop_item):
-    info = {
-        "modo": "{}.{}v{}".format(PLAT_SRV.AppVersionMajor(),
-                                  PLAT_SRV.AppVersionMinor(),
-                                  PLAT_SRV.AppVersionSP()),
-        "notes": get_tag(mop_item, "DESC"),
-        "message": "",
-        "channels": get_formatted_channels(mop_item)
-    }
+    info = OrderedDict(
+        modo="{}.{}v{}".format(PLAT_SRV.AppVersionMajor(),
+                               PLAT_SRV.AppVersionMinor(),
+                               PLAT_SRV.AppVersionSP()),
+        notes=get_tag(mop_item, "DESC"),
+        message="",
+        channels=get_formatted_channels(mop_item)
+    )
     return json.dumps(info, indent=4)
 
 
@@ -103,6 +104,8 @@ def apply_preset(item, preset_info):
         item (lxu.object.Item):
         preset_info (dict):
     """
+    # Wrap all commands into a single undo stack.
+    CMD_SRV.BlockBegin("Applying preset on: {}".format(item.Ident()), 0)
     preset_channels = preset_info.get("channels")
     preset_message = preset_info.get("message")
     if preset_channels:
@@ -117,8 +120,7 @@ def apply_preset(item, preset_info):
     if preset_message:
         # If there is a message, display it to the user.
         alert("Preset Info", preset_message)
-
-    print(preset_info)
+    CMD_SRV.BlockEnd()
 
 
 def clear_user_channels(item):
@@ -135,22 +137,39 @@ def clear_user_channels(item):
             # If we get an error, the channel does not have
             # a package therefore it is a user channel
             channel_name = "{{{}:{}}}".format(item.Ident(), channel)
-            lx.command("select.channel", channel=channel_name, mode="set")
+            # Sometimes the lx.command version does not work :(
+            # lx.command("select.channel", channel=channel_name, mode="set")
+            lx.eval("select.channel channel:{} mode:set".format(channel_name))
             # Deletion requires the channel to be selected. No way around this yet :(
             lx.command("channel.delete")
 
 
 def add_user_channels(item_ident, channels):
-    # Add all channels.
+    # prep all channels.
     for channel in channels:
         print(channel)
         chan_data = channels.get(channel)
+        chan_id = chan_data.get("type")
         chan_type = chan_data.get("type_name")
-        chan_value = chan_data.get("value")
+        chan_mode = chan_data.get("mode")
         chan_name = chan_data.get("name")
-        # Add the channel
-        lx.command("channel.create", item=item_ident, name=channel, default=chan_value,
-                   type=chan_type, username=chan_name)
+
+        # If the channel is just a single channel: i.e. (Float, Int)
+        if chan_mode == lx.symbol.iCHANMODE_SCALAR:
+            chan_value = chan_data.get("value")
+            # Add the channel
+            lx.command("channel.create", item=item_ident, name=channel, default=chan_value,
+                       type=chan_type, mode=chan_mode, username=chan_name)
+        else:
+            # Add the vector channel
+            lx.command("channel.create", item=item_ident, name=channel, type=chan_type,
+                       mode=chan_mode, username=chan_name)
+            # Channel is a vector channel so loop over all sub channels and set them individually.
+            sub_channels = chan_data.get("channels")
+            for sub_chan in sub_channels:
+                sub_data = sub_channels.get(sub_chan)
+                sub_value = sub_data.get("value")
+                lx.command("item.channel", item=item_ident, name=sub_chan, value=sub_value)
 
 
 def get_formatted_channels(item):
@@ -162,7 +181,7 @@ def get_formatted_channels(item):
     Returns:
         (dict): Formatted channel data
     """
-    channels = {}
+    channels = OrderedDict()
     prev_chan = None
     vector_data = {}
     for chan in item.ChannelList():
@@ -172,9 +191,11 @@ def get_formatted_channels(item):
         # Get the channel index
         chan_idx = item.ChannelLookup(chan)
         vector_mode = int(item.ChannelVectorMode(chan_idx)[0])
-        # Get the username of the channel (Not available in api)
+        # Format the channel into  {item_id:channel_name}
         chan_name = "{{{}:{}}}".format(item.Ident(), chan)
+        # Build the channel data.
         chan_data = {
+            # Get the username of the channel (Not available in api)
             "name": lx.eval("channel.username channel:{} username:?".format(chan_name)),
             "index": chan_idx,
             "type": item.ChannelType(chan_idx),
@@ -187,8 +208,14 @@ def get_formatted_channels(item):
             # Add to existing vector chan
             vector_data[chan] = chan_data
             if chan[-1] == chan_data["mode"][-1]:
-                # This is the last of the vector series
-                channels[prev_chan] = deepcopy(vector_data)
+                # This is the last of the vector series, lets format a vector channel
+                chan_data = {
+                    "name": chan_data["name"],
+                    "mode": chan_data["mode"],
+                    "type": chan_data["type"],
+                    "channels": deepcopy(vector_data),
+                }
+                channels[prev_chan] = deepcopy(chan_data)
         elif chan_data["mode_id"] != 0:
             # This is the first in a vector series
             vector_data = {}
