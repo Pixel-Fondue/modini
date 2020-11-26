@@ -17,6 +17,8 @@ CMD_SRV = lx.service.Command()
 PLAT_SRV = lx.service.Platform()
 SCENE_SEL = lxu.select.SceneSelection()
 ITEM_SEL = lxu.select.ItemSelection()
+CHAN_SEL = lxu.select.ChannelSelection()
+
 # Global values
 QT_APP = None
 MODO_MAIN = None
@@ -83,6 +85,7 @@ def get_info(mop_item):
                                   PLAT_SRV.AppVersionMinor(),
                                   PLAT_SRV.AppVersionSP()),
         "notes": get_tag(mop_item, "DESC"),
+        "message": "",
         "channels": get_formatted_channels(mop_item)
     }
     return json.dumps(info, indent=4)
@@ -95,17 +98,49 @@ def apply_preset(item, preset_info):
         item (lxu.object.Item):
         preset_info (dict):
     """
-
     preset_channels = preset_info.get("channels")
     if preset_channels:
         title = "Replace User Channels"
         message = "Would you like to reset user channels?"
         d = yesNo(title, message)
         if d == "yes":
-            pass
+            clear_user_channels(item)
+            add_user_channels(item.Ident(), preset_channels)
         else:
             pass
     print(preset_info)
+
+
+def clear_user_channels(item):
+    # Drop All channels
+    CHAN_SEL.drop()
+    # Loop through all channels by name
+    for channel in item.ChannelList():
+        # Convert channel name to index
+        chanID = item.ChannelLookup(channel)
+        try:
+            # If the channel has a package it is not a userChannel
+            item.ChannelPackage(chanID)
+        except LookupError:
+            # If we get an error, the channel does not have
+            # a package therefore it is a user channel
+            channel_name = "{}:{}".format(item.Ident(), channel)
+            lx.command("select.channel", channel=channel_name, mode="set")
+            # Deletion requires the channel to be selected. No way around this yet :(
+            lx.command("channel.delete")
+
+
+def add_user_channels(item_ident, channels):
+    # Add all channels.
+    for channel in channels:
+        print(channel)
+        chan_data = channels.get(channel)
+        chan_type = chan_data.get("type_name")
+        chan_value = chan_data.get("value")
+        # Add the channel
+        lx.command("channel.create", item=item_ident, name=channel, default=chan_value,
+                   type=chan_type)
+
 
 
 def get_formatted_channels(item):
