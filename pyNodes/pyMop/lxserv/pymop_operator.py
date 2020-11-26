@@ -432,6 +432,14 @@ class PyMopModifier(lxifc.Modifier):
             elif channel.symbol == "quaternion":
                 mesh_op.channel_dict[channel.name] = lx.object.Quaternion(
                     self._attr.Value(channel.index, 0))
+            elif channel.symbol == "gradstack":
+                mesh_op.channel_dict[channel.name] = lx.object.GradientFilter(
+                    self._attr.Value(channel.index, 0))
+            elif channel.symbol == "+intrange":
+                int_range = lx.object.IntRange(self._attr.Value(channel.index, 0))
+                mesh_op.channel_dict[channel.name] = utils.get_range(int_range)
+            else:
+                print(channel.name, "not supported!")
 
 
 class PyMopServer(lxifc.EvalModifier):

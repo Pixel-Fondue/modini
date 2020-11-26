@@ -2,12 +2,13 @@
 """
 A group of helpers used to assist in various parts of pyMop
 """
+from copy import deepcopy
 import os
 import math
 import json
 import lx
 import lxu
-from modo.dialogs import yesNo
+from modo.dialogs import yesNo, alert
 from modo import Matrix3, Matrix4, Quaternion
 
 # Global services
@@ -30,6 +31,10 @@ PYMOP_TYPE = None
 HELP_TEXT = None
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 BYPASS_CHAN = ["meshOpObj", "enable", "selectionType", "useWorldXfrm", "code"]
+CHAN_LOOKUP = {lx.symbol.iCHANMODE_RGB: "vecRGB", lx.symbol.iCHANMODE_RGBA: "vecRGBA",
+               lx.symbol.iCHANMODE_UV: "vecUV", lx.symbol.iCHANMODE_UVW: "vecUVW",
+               lx.symbol.iCHANMODE_XY: "vecXY", lx.symbol.iCHANMODE_XYZ: "vecXYZ",
+               lx.symbol.iCHANMODE_SCALAR: "scalar"}
 IDENTITY = ((1.0, 0.0, 0.0, 0.0),
             (0.0, 1.0, 0.0, 0.0),
             (0.0, 0.0, 1.0, 0.0),
@@ -99,15 +104,20 @@ def apply_preset(item, preset_info):
         preset_info (dict):
     """
     preset_channels = preset_info.get("channels")
+    preset_message = preset_info.get("message")
     if preset_channels:
         title = "Replace User Channels"
-        message = "Would you like to reset user channels?"
+        message = ("Would you like to reset user channels?\n\n"
+                   "Resetting channels will remove any existing channels\n"
+                   "and add channels required for the preset.")
         d = yesNo(title, message)
         if d == "yes":
             clear_user_channels(item)
             add_user_channels(item.Ident(), preset_channels)
-        else:
-            pass
+    if preset_message:
+        # If there is a message, display it to the user.
+        alert("Preset Info", preset_message)
+
     print(preset_info)
 
 
@@ -124,7 +134,7 @@ def clear_user_channels(item):
         except LookupError:
             # If we get an error, the channel does not have
             # a package therefore it is a user channel
-            channel_name = "{}:{}".format(item.Ident(), channel)
+            channel_name = "{{{}:{}}}".format(item.Ident(), channel)
             lx.command("select.channel", channel=channel_name, mode="set")
             # Deletion requires the channel to be selected. No way around this yet :(
             lx.command("channel.delete")
@@ -137,10 +147,10 @@ def add_user_channels(item_ident, channels):
         chan_data = channels.get(channel)
         chan_type = chan_data.get("type_name")
         chan_value = chan_data.get("value")
+        chan_name = chan_data.get("name")
         # Add the channel
         lx.command("channel.create", item=item_ident, name=channel, default=chan_value,
-                   type=chan_type)
-
+                   type=chan_type, username=chan_name)
 
 
 def get_formatted_channels(item):
@@ -153,15 +163,40 @@ def get_formatted_channels(item):
         (dict): Formatted channel data
     """
     channels = {}
+    prev_chan = None
+    vector_data = {}
     for chan in item.ChannelList():
         if chan in BYPASS_CHAN:
             continue
-        chan_data = {}
-        chan_data["index"] = item.ChannelLookup(chan)
-        chan_data["type"] = item.ChannelType(chan_data["index"])
-        chan_data["type_name"] = item.ChannelEvalType(chan_data["index"])
-        chan_data["value"] = get_channel(item, chan)
-        channels[chan] = chan_data
+        print(chan)
+        # Get the channel index
+        chan_idx = item.ChannelLookup(chan)
+        vector_mode = int(item.ChannelVectorMode(chan_idx)[0])
+        # Get the username of the channel (Not available in api)
+        chan_name = "{{{}:{}}}".format(item.Ident(), chan)
+        chan_data = {
+            "name": lx.eval("channel.username channel:{} username:?".format(chan_name)),
+            "index": chan_idx,
+            "type": item.ChannelType(chan_idx),
+            "mode_id": vector_mode,
+            "mode": CHAN_LOOKUP.get(vector_mode),
+            "type_name": item.ChannelEvalType(chan_idx),
+            "value": get_channel(item, chan),
+        }
+        if chan.split(".")[0] == prev_chan:
+            # Add to existing vector chan
+            vector_data[chan] = chan_data
+            if chan[-1] == chan_data["mode"][-1]:
+                # This is the last of the vector series
+                channels[prev_chan] = deepcopy(vector_data)
+        elif chan_data["mode_id"] != 0:
+            # This is the first in a vector series
+            vector_data = {}
+            vector_data[chan] = chan_data
+        else:
+            # We have moved on
+            channels[chan] = chan_data
+        prev_chan = chan.split(".")[0]
     return channels
 
 
@@ -573,10 +608,39 @@ def get_channel(item, channel):
         value = lx.object.Matrix(value).Get4()
     elif chan_type == "quaternion":
         value = lx.object.Quaternion(value).GetAngleAxis()
+    elif chan_type == "+intrange":
+        value = get_range(lx.object.IntRange(value))
+    elif chan_type in ["gradstack"]:
+        # lx.object.GradientFilter(value)
+        # TODO: Extract keys
+        value = None
     else:
         value = item.ChannelValue(chan_id)
 
     return value
+
+
+def get_range(int_range):
+    """Extracts the integers from an int range.
+
+    Args:
+        int_range (lx.object.IntRange):
+
+    Returns:
+        (list): The int range as a list.
+    """
+    range_list = []
+    range_app = range_list.append
+
+    try:
+        range_app(int_range.First())
+    except RuntimeError:
+        return range_list
+    while True:
+        try:
+            range_app(int_range.Next())
+        except RuntimeError:
+            return range_list
 
 
 def set_channel(item, channel, value):

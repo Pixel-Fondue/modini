@@ -70,12 +70,9 @@ class PyMopEditorCommand(lxu.command.BasicCommand):
             editor = gui.get_editor_window(name, ident)
             if editor:
                 # close window so that we can create a fresh one
-                editor.raise_()
-                # If the items name has changed, update the window
-                editor.setWindowTitle("PyMOp Editor: {}".format(name))
-            else:
-                # Create a new editor.
-                gui.PyMopEditorGUI(py_mop, modo_main, ident)
+                editor.close()
+            # Create a new editor.
+            gui.PyMopEditorGUI(py_mop, modo_main, ident)
 
 
 class ResetPyMopColors(lxu.command.BasicCommand):

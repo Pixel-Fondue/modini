@@ -1,0 +1,70 @@
+{
+    "channels": {
+        "pointPos.X": {
+            "index": 5,
+            "type_name": "float",
+            "type": 2,
+            "name": "pointPos",
+            "value": 0.0
+        },
+        "pointPos.Y": {
+            "index": 6,
+            "type_name": "float",
+            "type": 2,
+            "name": "pointPos",
+            "value": 0.36000001430511475
+        },
+        "pointPos.Z": {
+            "index": 7,
+            "type_name": "float",
+            "type": 2,
+            "name": "pointPos",
+            "value": -0.5400000214576721
+        },
+        "colorB.B": {
+            "index": 13,
+            "type_name": "color1",
+            "type": 2,
+            "name": "colorB",
+            "value": 0.07134142518043518
+        },
+        "colorB.G": {
+            "index": 12,
+            "type_name": "color1",
+            "type": 2,
+            "name": "colorB",
+            "value": 1.0
+        },
+        "colorA.R": {
+            "index": 8,
+            "type_name": "color1",
+            "type": 2,
+            "name": "colorA",
+            "value": 0.0022876812145113945
+        },
+        "colorB.R": {
+            "index": 11,
+            "type_name": "color1",
+            "type": 2,
+            "name": "colorB",
+            "value": 0.0
+        },
+        "colorA.G": {
+            "index": 9,
+            "type_name": "color1",
+            "type": 2,
+            "name": "colorA",
+            "value": 0.11043235659599304
+        },
+        "colorA.B": {
+            "index": 10,
+            "type_name": "color1",
+            "type": 2,
+            "name": "colorA",
+            "value": 0.9600967168807983
+        }
+    },
+    "notes": "",
+    "message": "",
+    "modo": "13.2v1"
+}
