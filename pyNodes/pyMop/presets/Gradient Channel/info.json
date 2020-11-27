@@ -4,7 +4,7 @@
             "index": 5, 
             "mode_id": 0, 
             "name": "Lift", 
-            "type_name": "gradstack", 
+            "type_name": "gradient",
             "value": null, 
             "mode": "scalar", 
             "type": 3

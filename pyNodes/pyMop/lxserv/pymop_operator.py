@@ -438,6 +438,9 @@ class PyMopModifier(lxifc.Modifier):
             elif channel.symbol == "+intrange":
                 int_range = lx.object.IntRange(self._attr.Value(channel.index, 0))
                 mesh_op.channel_dict[channel.name] = utils.get_range(int_range)
+            elif channel.symbol == "+pattern":
+                mesh_op.channel_dict[channel.name] = lx.object.Pattern(
+                    self._attr.Value(channel.index, 0))
             else:
                 print(channel.name, "not supported!")
 

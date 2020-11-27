@@ -32,6 +32,8 @@ PYMOP_TYPE = None
 HELP_TEXT = None
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 BYPASS_CHAN = ["meshOpObj", "enable", "selectionType", "useWorldXfrm", "code"]
+TYPE_LOOKUP = {"gradstack": "gradient", "+intrange": "intrange", "+pattern": "pattern",
+               "none": "divider"}
 CHAN_LOOKUP = {lx.symbol.iCHANMODE_RGB: "vecRGB", lx.symbol.iCHANMODE_RGBA: "vecRGBA",
                lx.symbol.iCHANMODE_UV: "vecUV", lx.symbol.iCHANMODE_UVW: "vecUVW",
                lx.symbol.iCHANMODE_XY: "vecXY", lx.symbol.iCHANMODE_XYZ: "vecXYZ",
@@ -98,11 +100,11 @@ def get_info(mop_item):
 
 
 def apply_preset(item, preset_info):
-    """
+    """Wraps up everything needed to load a preset onto the active item.
 
     Args:
-        item (lxu.object.Item):
-        preset_info (dict):
+        item (lxu.object.Item): The item to assign the preset to.
+        preset_info (dict): The json data to parse.
     """
     # Wrap all commands into a single undo stack.
     CMD_SRV.BlockBegin("Applying preset on: {}".format(item.Ident()), 0)
@@ -155,28 +157,38 @@ def add_user_channels(item_ident, channels):
         chan_name = chan_data.get("name")
 
         # If the channel is just a single channel: i.e. (Float, Int)
-        if chan_mode == lx.symbol.iCHANMODE_SCALAR:
+        if chan_mode == "scalar":
             chan_value = chan_data.get("value")
             # Add the channel
             lx.command("channel.create", item=item_ident, name=channel, default=chan_value,
                        type=chan_type, mode=chan_mode, username=chan_name)
+            # if channel is a value type, default value wont work
+            if chan_type in ["intrange", "pattern"]:
+                lx.command("item.channel", item=item_ident, name=channel, value=chan_value)
+            elif chan_type == "gradient":
+                # TODO: Handle gradients
+                pass
         else:
             # Add the vector channel
             lx.command("channel.create", item=item_ident, name=channel, type=chan_type,
                        mode=chan_mode, username=chan_name)
+            if chan_type == "gradient":
+                # We don't yet support setting sub gradients :(
+                continue
             # Channel is a vector channel so loop over all sub channels and set them individually.
-            sub_channels = chan_data.get("channels")
+            sub_channels = chan_data.get("channels", [])
             for sub_chan in sub_channels:
                 sub_data = sub_channels.get(sub_chan)
                 sub_value = sub_data.get("value")
                 lx.command("item.channel", item=item_ident, name=sub_chan, value=sub_value)
 
 
-def get_formatted_channels(item):
+def get_formatted_channels(item, sub_value_only=True):
     """ Formats all channels in a given item.
 
     Args:
-        item (lxu.object.Item):
+        item (lxu.object.Item): The item to get the channels from.
+        sub_value_only (bool): If True, will only return the value from any sub channels.
 
     Returns:
         (dict): Formatted channel data
@@ -190,36 +202,46 @@ def get_formatted_channels(item):
         print(chan)
         # Get the channel index
         chan_idx = item.ChannelLookup(chan)
+        # Get the vector mode: RGB, XYZ, scalar...
         vector_mode = int(item.ChannelVectorMode(chan_idx)[0])
+        # Channel type: float, intrange, gradient...
+        eval_type = item.ChannelEvalType(chan_idx)
         # Format the channel into  {item_id:channel_name}
         chan_name = "{{{}:{}}}".format(item.Ident(), chan)
         # Build the channel data.
-        chan_data = {
+        chan_data = OrderedDict(
             # Get the username of the channel (Not available in api)
-            "name": lx.eval("channel.username channel:{} username:?".format(chan_name)),
-            "index": chan_idx,
-            "type": item.ChannelType(chan_idx),
-            "mode_id": vector_mode,
-            "mode": CHAN_LOOKUP.get(vector_mode),
-            "type_name": item.ChannelEvalType(chan_idx),
-            "value": get_channel(item, chan),
-        }
+            name=lx.eval("channel.username channel:{} username:?".format(chan_name)),
+            index=chan_idx,
+            type=item.ChannelType(chan_idx),
+            mode_id=vector_mode,
+            mode=CHAN_LOOKUP.get(vector_mode),
+            type_name=TYPE_LOOKUP.get(eval_type, eval_type),
+            value=get_channel(item, chan),
+        )
         if chan.split(".")[0] == prev_chan:
             # Add to existing vector chan
-            vector_data[chan] = chan_data
+            if sub_value_only:
+                vector_data[chan] = {"value": chan_data.get("value")}
+            else:
+                vector_data[chan] = chan_data
             if chan[-1] == chan_data["mode"][-1]:
                 # This is the last of the vector series, lets format a vector channel
                 chan_data = {
                     "name": chan_data["name"],
                     "mode": chan_data["mode"],
                     "type": chan_data["type"],
+                    "type_name": chan_data["type_name"],
                     "channels": deepcopy(vector_data),
                 }
                 channels[prev_chan] = deepcopy(chan_data)
         elif chan_data["mode_id"] != 0:
             # This is the first in a vector series
             vector_data = {}
-            vector_data[chan] = chan_data
+            if sub_value_only:
+                vector_data[chan] = {"value": chan_data.get("value")}
+            else:
+                vector_data[chan] = chan_data
         else:
             # We have moved on
             channels[chan] = chan_data
@@ -635,11 +657,15 @@ def get_channel(item, channel):
         value = lx.object.Matrix(value).Get4()
     elif chan_type == "quaternion":
         value = lx.object.Quaternion(value).GetAngleAxis()
-    elif chan_type == "+intrange":
-        value = get_range(lx.object.IntRange(value))
-    elif chan_type in ["gradstack"]:
-        # lx.object.GradientFilter(value)
-        # TODO: Extract keys
+    elif chan_type in ("+intrange", "+pattern"):
+        # Get the channel representation rather than the value itself.
+        value = lx.eval("item.channel name:{} item:{} value:?".format(channel, item.Ident()))
+    elif chan_type == "gradstack":
+        # gradient = lx.object.GradientFilter(value)
+        # TODO: Extract keys and their attributes
+        value = None
+    elif chan_type == "none":
+        # This may be a divider object
         value = None
     else:
         value = item.ChannelValue(chan_id)

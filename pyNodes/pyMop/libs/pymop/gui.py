@@ -484,7 +484,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                 preset_code.write(code)
             # Save channel
             operator_info = utils.get_info(self.mop_item)
-            json_file = os.path.join(preset_dir, name + ".json")
+            json_file = os.path.join(preset_dir, "info.json")
             with open(json_file, "w") as preset_info:
                 preset_info.write(operator_info)
 
