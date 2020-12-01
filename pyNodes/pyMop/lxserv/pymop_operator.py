@@ -1,5 +1,6 @@
 # python
 import sys
+import math
 import json
 import traceback
 from collections import namedtuple
@@ -14,14 +15,15 @@ from pymop import utils
 from pymop.preferences import SERVER_NAME, Types, Channels, Schematic as SCHEM
 from pymop.particles import ParticleSoup
 from pymop.schematic import bless_schematics
-from pymop.visitors import PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor
+from pymop.visitors import (PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor,
+                            PyMopEdgeVisitor)
 # Load in Custom Classes
 from pymop_extra import *
 
 READ = lx.symbol.fECHAN_READ
 WRITE = lx.symbol.fECHAN_WRITE
 MESH_SRV = lx.service.Mesh()
-VALUE_SRV = lx.service.Value()
+VALUE_SRV = lxu.service.Value()
 SCENE_SRV = lxu.service.Scene()
 user_channel = namedtuple("user_channel", "index symbol name storage type")
 
@@ -100,7 +102,7 @@ class PyMeshOperation(lxifc.MeshOperation):
         self.falloff_list = []
         self.particle_list = []
 
-    def userVectorChannels(self, chan_name, chan_type="XYZ"):
+    def user_vector_channels(self, chan_name, chan_type="XYZ"):
         """ Method to return the values of a vector type object. Since a vector is really three
             channels that are wrapped in one, you can't just get the value outright.
 
@@ -131,24 +133,26 @@ class PyMeshOperation(lxifc.MeshOperation):
             sel_mode (int): Mark mode for dealing with selections. lx.symbol.iMARK_ANY
         """
         # If we have no code to execute, bail.
-        if len(self._pythonCode) < 2:
-            return True
+        if not self._pythonCode:
+            return
 
         mesh_obj = lxu.object.Mesh(mesh)
 
         # Get meshOp Item
         mop_item = lxu.object.Item(self._item)
-        # Recast userVectorChannels
-        get_vector_chan = self.userVectorChannels
+        # Recast user_vector_channels
+        get_vector_chan = self.user_vector_channels
 
         # Rename accessors to make working in the editor clean.
         poly_obj = lxu.object.Polygon(mesh_obj.PolygonAccessor())
         point_obj = lxu.object.Point(mesh_obj.PointAccessor())
+        edge_obj = lxu.object.Edge(mesh_obj.EdgeAccessor())
         map_obj = lxu.object.MeshMap(mesh_obj.MeshMapAccessor())
 
-        # Initialize Visitors
+        # Initialize Visitors classes
         point_visitor_obj = PyMopPointVisitor
         poly_visitor_obj = PyMopPolyVisitor
+        edge_visitor_obj = PyMopEdgeVisitor
         map_visitor_obj = PyMopMapVisitor
         visitor_obj = PyMopVisitor
 
@@ -161,7 +165,6 @@ class PyMeshOperation(lxifc.MeshOperation):
         user_channels = self.channel_dict
         particle_list = self.particle_list
         mop_matrix = self.input_mesh_matrix
-        user_vector_channels = self.userVectorChannels
 
         try:
             # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
@@ -198,11 +201,18 @@ class PyMeshOperation(lxifc.MeshOperation):
             matrix (matrix): The transformation matrix of the input geometry.
             ((1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (0.0, 0.0, 0.0, 1.0))
         """
-        # Create a matrix value
-        mop_matrix = lxu.object.Matrix(VALUE_SRV.CreateValue(lx.symbol.sTYPE_MATRIX4))
-        # Set the matrix value to the incoming matrix
-        mop_matrix.Set4(matrix)
-        self.input_mesh_matrix = mop_matrix
+        try:
+            # Create a matrix value. On MacOS the result from a CreateValue must be stored as a
+            # variable before casting as a type otherwise Modo will crash. :(
+            matrix_value = VALUE_SRV.CreateValue(lx.symbol.sTYPE_MATRIX4)
+            mop_matrix = lxu.object.Matrix(matrix_value)
+            # Set the matrix value to the incoming matrix
+            mop_matrix.Set4(matrix)
+            self.input_mesh_matrix = mop_matrix
+        except Exception as e:
+            # In case we get a failure, print it out and just pass the matrix as is.
+            print(e)
+            self.input_mesh_matrix = matrix
 
 
 class PyMopModifier(lxifc.Modifier):
@@ -361,6 +371,7 @@ class PyMopModifier(lxifc.Modifier):
             mesh operator. We will need to create a value reference to write the data back into
             the mesh.
         """
+
         # initialize the meshOp and pass all channels
         mesh_op = PyMeshOperation()
 
@@ -372,7 +383,8 @@ class PyMopModifier(lxifc.Modifier):
         mesh_op._Time = self._attr.GetFlt(self.idx_time)
         mesh_op._item = self._item
         mesh_op._scene = self._scene
-        mesh_op._pythonCode = self._attr.GetString(self.idx_code)
+        code = self._attr.GetString(self.idx_code)
+        mesh_op._pythonCode = code if code else None
 
         # User Values
         # List objects for Mesh inputs
