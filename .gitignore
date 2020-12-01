@@ -2,4 +2,7 @@
 .idea
 .DS_Store
 
+# Build specific
+build
+
 *.pyc
