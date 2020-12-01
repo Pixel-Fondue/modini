@@ -125,6 +125,39 @@ def apply_preset(item, preset_info):
     CMD_SRV.BlockEnd()
 
 
+def make_index(folder, files, message, preset=True):
+    """ Method to generate the body of an index.xml for packaging example files.
+
+    Args:
+        folder (str): The name of the folder.
+        files (list(str)): List of files in the folder.
+        message (str): The message to display to the user after installing the lpk.
+        preset (bool): If we are writing out a preset.
+
+    Returns:
+        xml (str): the generated index.xml template.
+    """
+    # Header
+    xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+    # Modo 10+
+    xml += "\n<package version=\"1000\">"
+    # No need to restart
+    restart = "NO" if preset else "YES"
+    xml += "\n\t<kit name=\"{}\" restart=\"{}\">".format(folder, restart)
+    # For each file add target
+    for file_name in files:
+        preset = "presets" if preset else ""
+        if preset:
+            root = "/".join((folder, "presets", file_name))
+        else:
+            root = "/".join((folder, file_name))
+        xml += "\n\t\t<source target=\"{}\">{}</source>".format(root, file_name)
+    xml += ("\n\t</kit>\n\t<message button=\"Help\">{}</message>\n</package>".format(message))
+    # Return Text
+    return xml
+
+
+# Channels
 def clear_user_channels(item):
     # Drop All channels
     CHAN_SEL.drop()
@@ -197,9 +230,9 @@ def get_formatted_channels(item, sub_value_only=True):
     prev_chan = None
     vector_data = {}
     for chan in item.ChannelList():
+        # Skip if the channel is in the bypass list.
         if chan in BYPASS_CHAN:
             continue
-        print(chan)
         # Get the channel index
         chan_idx = item.ChannelLookup(chan)
         # Get the vector mode: RGB, XYZ, scalar...
@@ -225,6 +258,7 @@ def get_formatted_channels(item, sub_value_only=True):
                 vector_data[chan] = {"value": chan_data.get("value")}
             else:
                 vector_data[chan] = chan_data
+            # Check if the prefix is the same.
             if chan[-1] == chan_data["mode"][-1]:
                 # This is the last of the vector series, lets format a vector channel
                 chan_data = {
@@ -413,7 +447,10 @@ def lerpf(float_from, float_to, value):
 
 def quat_slerp(quat_a, quat_b, value):
     """ Spherically interpolates between twp quaternions
-        math: http://www.euclideanspace.com/maths/algebra/realNormedAlgebra/quaternions/slerp/index.htm
+
+    Notes:
+        http://www.euclideanspace.com/maths/algebra/realNormedAlgebra/quaternions/slerp/index.htm
+
     Args:
         quat_a (modo.Quaternion): The Quaternion to interpolate from
         quat_b (modo.Quaternion): The Quaternion to interpolate to
@@ -438,7 +475,7 @@ def quat_slerp(quat_a, quat_b, value):
         return quat_m
 
     # Calculate temporary values.
-    halfTheta = math.acos(cosHalfTheta);
+    halfTheta = math.acos(cosHalfTheta)
     sinHalfTheta = math.sqrt(1.0 - cosHalfTheta * cosHalfTheta)
 
     # if theta = 180 degrees then result is not fully defined
@@ -516,9 +553,7 @@ def storage_obj(s_type, s_size=1):
         storageObj (lx.object.storage): The storage object
     """
     # Create Storage
-    storage_obj = lx.object.storage(s_type, s_size)
-
-    return storage_obj
+    return lx.object.storage(s_type, s_size)
 
 
 def check_tags(item):
@@ -714,7 +749,8 @@ def set_channel(item, channel, value):
     # Get the channel ID
     channel_index = item.ChannelLookup(channel)
     # Since we might be outside of a command lets wrap this up in its own command block to be safe.
-    CMD_SRV.BlockBegin("Setting channel: {} to {}".format(channel, value), lx.symbol.fCMDBLOCK_STEPUNDO)
+    CMD_SRV.BlockBegin("Setting channel: {} to {}".format(channel, value),
+                       lx.symbol.fCMDBLOCK_STEPUNDO)
     if isinstance(value, (str, unicode)):
         channel_write.String(item, channel_index, value)
     if isinstance(value, (int, long, bool)):

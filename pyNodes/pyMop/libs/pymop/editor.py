@@ -91,6 +91,8 @@ class ScriptInputWidget(QPlainTextEdit):
         """
         self.tabs = tabs
         self.tab_value = "\t" if self.tabs else "    "
+        # Update the show tabs preference
+        lx.command("user.value", name="pyMop.tabs", value=tabs)
 
     def line_number_width(self):
         """Calculates the width of the line number area based on the amount of lines.

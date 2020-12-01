@@ -184,7 +184,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.menu_file_export = None
         self.menu_file_save = None
         self.action_line_wrap = None
-        self.action_tabs_spaces = None
+        self.action_whitespace = None
         self.action_use_tabs = None
         self.init_text = """# python"""
         self.code = self.init_text
@@ -249,7 +249,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.save_button = QtGui.QPushButton("Save Code")
         self.save_button.setMinimumHeight(22)
         editor_layout.addWidget(self.save_button)
-        self.save_button.clicked.connect(lambda: self.save_code(self.code_document))
+        self.save_button.clicked.connect(lambda: self.save_code())
 
         # Generate the Menu
         self.build_menu()
@@ -317,17 +317,20 @@ class PyMopEditorGUI(QtGui.QMainWindow):
 
     def set_line_wrap(self):
         """ Method to toggle Word wrap on the TextDocument."""
-        if self.action_line_wrap.isChecked():
+        checked = self.action_line_wrap.isChecked()
+        if checked:
             self.code_edit.setWordWrapMode(QtGui.QTextOption.WordWrap)
         else:
             self.code_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
+        # Update the line wrap preference
+        lx.command("user.value", name="pyMop.wrap", value=checked)
 
     def show_tabs_spaces(self):
         """ Method to toggle the visibility of tabs and spaces."""
         # Get the current document options
         option = self.code_document.defaultTextOption()
-
-        if self.action_tabs_spaces.isChecked():
+        checked = self.action_whitespace.isChecked()
+        if checked:
             # Add tabs flag to existing flags
             option.setFlags(option.flags() | QtGui.QTextOption.ShowTabsAndSpaces)
             self.code_document.setDefaultTextOption(option)
@@ -335,6 +338,8 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             # remove tabs flag from existing flags using & ~
             option.setFlags(option.flags() & ~QtGui.QTextOption.ShowTabsAndSpaces)
             self.code_document.setDefaultTextOption(option)
+        # Update the whitespace preference
+        lx.command("user.value", name="pyMop.show_whitespace", value=checked)
 
     @staticmethod
     def update_py_mop():
@@ -514,21 +519,20 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                 with open(info_file, "r") as data_file:
                     preset_info = json.load(data_file, object_pairs_hook=OrderedDict)
                 utils.apply_preset(self.mop_item, preset_info)
-            # Update ui to save text and update the channesl
+            # Update ui to save text and update the channels
             self.update_py_mop()
-            self.save_code(self.code_document)
+            self.save_code()
         elif load_type == "scene":
             # Open the example scene
             lx.command("scene.open", filename=preset_file, mode="normal")
 
-    def save_code(self, note):
-        """ Method to save the code onto the pyMop item
-
-        Args:
-            note (QPlainTextEdit): The editor to get the code from.
+    def save_code(self):
+        """ Method to save the code and notes onto the pyMop item.
         """
         # Store the current python code
-        utils.set_channel(self.mop_item, "code", note.toPlainText())
+        utils.set_channel(self.mop_item, "code", self.code_document.toPlainText())
+        # Store the current notes into the description tag.
+        utils.set_tag(self.mop_item, "DESC", self.note_document.toPlainText())
         # Set the outline of the editor to show the code is saved.
         self.set_status("saved")
 
@@ -635,15 +639,22 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         # Set CTRL + S to trigger the save function.
         action_save.setShortcut(QtGui.QKeySequence(Qt.CTRL + Qt.Key_S))
 
+        # Get Preference values
+        line_wrap = lx.eval("user.value name:pyMop.wrap value:?")
+        whitespace = lx.eval("user.value name:pyMop.show_whitespace value:?")
+        use_tabs = lx.eval("user.value name:pyMop.tabs value:?")
+
         # Edit Menu
         self.menu_edit = QtGui.QMenu("Edit")
         self.action_line_wrap = QtGui.QAction("Line Wrap", self.menu_bar, checkable=True)
+        self.action_line_wrap.setChecked(line_wrap)
         self.action_use_tabs = QtGui.QAction("Use Tabs", self.menu_bar, checkable=True)
-        # TODO: use setChecked() to remember default
-        self.action_tabs_spaces = QtGui.QAction("Show Whitespace", self.menu_bar, checkable=True)
+        self.action_use_tabs.setChecked(use_tabs)
+        self.action_whitespace = QtGui.QAction("Show Whitespace", self.menu_bar, checkable=True)
+        self.action_whitespace.setChecked(whitespace)
         self.action_chan_update = QtGui.QAction("Update User Channels", self.menu_bar,
                                                 checkable=False)
-        for action in [self.action_line_wrap, self.action_tabs_spaces, self.action_use_tabs,
+        for action in [self.action_line_wrap, self.action_whitespace, self.action_use_tabs,
                        self.action_chan_update]:
             self.menu_edit.addAction(action)
 
@@ -713,9 +724,9 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         # set menu actions
         self.code_edit.textChanged.connect(lambda: self.changed_text())
         action_clear.triggered.connect(lambda: self.clearText())
-        action_save.triggered.connect(lambda: self.save_code(self.code_document))
+        action_save.triggered.connect(lambda: self.save_code())
         self.action_line_wrap.triggered.connect(lambda: self.set_line_wrap())
-        self.action_tabs_spaces.triggered.connect(lambda: self.show_tabs_spaces())
+        self.action_whitespace.triggered.connect(lambda: self.show_tabs_spaces())
         self.action_use_tabs.toggled.connect(lambda check: self.code_edit.set_tabs(check))
         self.action_chan_update.triggered.connect(lambda: self.update_py_mop())
         action_syntax.triggered.connect(lambda: self.show_syntax_window())
@@ -725,6 +736,14 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         action_pack_code.triggered.connect(lambda: self.export_package("code"))
         action_pack_scene.triggered.connect(lambda: self.export_package("scene"))
         action_pack_example.triggered.connect(lambda: self.export_package("example"))
+
+        # Trigger user values
+        if use_tabs:
+            self.code_edit.set_tabs(True)
+        if whitespace:
+            self.show_tabs_spaces()
+        if line_wrap:
+            self.set_line_wrap()
 
         # Set the menubar
         self.setMenuBar(self.menu_bar)
