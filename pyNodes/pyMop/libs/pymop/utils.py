@@ -125,7 +125,7 @@ def apply_preset(item, preset_info):
     CMD_SRV.BlockEnd()
 
 
-def make_index(folder, files, message, preset=True):
+def make_index(folder, files, message, preset=True, comp=False):
     """ Method to generate the body of an index.xml for packaging example files.
 
     Args:
@@ -133,6 +133,7 @@ def make_index(folder, files, message, preset=True):
         files (list(str)): List of files in the folder.
         message (str): The message to display to the user after installing the lpk.
         preset (bool): If we are writing out a preset.
+        comp (bool): If the python files are being compiles.
 
     Returns:
         xml (str): the generated index.xml template.
@@ -150,6 +151,8 @@ def make_index(folder, files, message, preset=True):
         if preset:
             root = "/".join((folder, "presets", file_name))
         else:
+            if comp and "presets" not in file_name and file_name.endswith(".py"):
+                file_name += "c"
             root = "/".join((folder, file_name))
         xml += "\n\t\t<source target=\"{}\">{}</source>".format(root, file_name)
     xml += ("\n\t</kit>\n\t<message button=\"Help\">{}</message>\n</package>".format(message))

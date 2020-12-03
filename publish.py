@@ -4,10 +4,22 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import py_compile
 from pymop import utils, __version__
 
+"""
+LPK info: 
+Paths must be present: 
+C:\Users\shawn\AppData\Roaming\Assets
+C:\Users\shawn\AppData\Roaming\Samples
+"""
+
+KIT_KEY = "pythonMeshOp_Dev"
+VER_KEY = "pyMop_Version"
+ALI_KEY = "kit_pythonMeshOp_Dev"
+
 root = os.path.dirname(__file__)
 path = os.path.join(root, "pyNodes", "pyMop")
 path = os.path.normpath(path)
 index = os.path.join(path, "index.cfg")
+icon = os.path.join(path, "configs", "pymop_icons.cfg")
 build_dir = os.path.join(root, "build", "pyMop")
 
 kit_name = "pythonMeshOp"
@@ -19,7 +31,7 @@ abs_list = []
 # r=root, d=directories, f = files
 for r, d, f in os.walk(path):
     for file_name in f:
-        if file_name.endswith(".pyc") or file_name in ["index.cfg", "index.xml"]:
+        if file_name.endswith(".pyc"): # or file_name in ["index.xml", "pymop_icons.cfg"]:
             continue
         abs_list.append(os.path.join(r, file_name))
         kit_file = os.path.relpath(r, path)
@@ -30,12 +42,14 @@ for r, d, f in os.walk(path):
 
 message = "pythonMeshOp Kit installation complete."
 
-index_data = utils.make_index(kit_name, file_list, message=message, preset=False)
-
 if not os.path.exists(build_dir):
     os.makedirs(build_dir)
 
 for build in build_types:
+    kit_prod = "_".join((kit_name, build[0]))
+    print(kit_prod)
+    # Build the index.xml file
+    index_data = utils.make_index(kit_prod, file_list, message=message, preset=False, comp=build[1])
     # Format the type name (indie, pro, source)
     build_name = "_".join((kit_name, build[0]))
     # Format the name of the lpk package.
@@ -43,21 +57,32 @@ for build in build_types:
     # Get the full path.
     lpk_path = os.path.join(build_dir, lpk_name)
     # Update the index.xml
-    tree = ET.parse(index)
-    root = tree.getroot()
-    root.set("kit", build_name)
-    root.set("version", __version__)
-    cfg_data = ET.tostring(root).replace("<import />", "<import></import>")
+    with open(index, "r") as index_file:
+        cfg_data = index_file.read()
+    # Update data with kit values
+    cfg_data = cfg_data.replace(KIT_KEY, kit_prod).replace(VER_KEY, __version__)
+    # Update the icon relative kit paths.
+    with open(icon, "r") as icon_file:
+        icon_data = icon_file.read()
+    icon_data = icon_data.replace(ALI_KEY, "kit_"+kit_prod)
 
+    # Build the LPK file.
     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
         # Write out the index.xml file so that the lpk knows how to unpack
         lpk.writestr("index.xml", index_data)
         # Write out the index.config file
         lpk.writestr("index.cfg", cfg_data)
+        # Write out the pymop_icons.cfg file
+
+        lpk.writestr(os.path.join("configs", "pymop_icons.cfg"), icon_data)
         # Iterate over each file that was in the example directory and write it into
         # the zip file.
         for kit_file, kit_file_abs in zip(file_list, abs_list):
-            if kit_file.endswith(".py") and build[1]:
+            # Skip any files that will be written directly
+            if kit_file in ["index.xml", "index.cfg", "configs/pymop_icons.cfg"]:
+                continue
+            # Check if we need to compile any code.
+            if kit_file.endswith(".py") and build[1] and "presets" not in kit_file_abs:
                 # Compile the python file
                 py_compile.compile(kit_file_abs)
                 # Get the compiled versions. .py -> .pyc
