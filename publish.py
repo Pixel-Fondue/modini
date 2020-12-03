@@ -31,7 +31,7 @@ abs_list = []
 # r=root, d=directories, f = files
 for r, d, f in os.walk(path):
     for file_name in f:
-        if file_name.endswith(".pyc"): # or file_name in ["index.xml", "pymop_icons.cfg"]:
+        if file_name.endswith(".pyc"):
             continue
         abs_list.append(os.path.join(r, file_name))
         kit_file = os.path.relpath(r, path)
@@ -47,9 +47,9 @@ if not os.path.exists(build_dir):
 
 for build in build_types:
     kit_prod = "_".join((kit_name, build[0]))
-    print(kit_prod)
+    print("Building:", kit_prod)
     # Build the index.xml file
-    index_data = utils.make_index(kit_prod, file_list, message=message, preset=False, comp=build[1])
+    index_data = utils.make_index(kit_name, file_list, message=message, preset=False, comp=build[1])
     # Format the type name (indie, pro, source)
     build_name = "_".join((kit_name, build[0]))
     # Format the name of the lpk package.
@@ -73,9 +73,8 @@ for build in build_types:
         # Write out the index.config file
         lpk.writestr("index.cfg", cfg_data)
         # Write out the pymop_icons.cfg file
-
         lpk.writestr(os.path.join("configs", "pymop_icons.cfg"), icon_data)
-        # Iterate over each file that was in the example directory and write it into
+        # Iterate over each file that was in the preset directory and write it into
         # the zip file.
         for kit_file, kit_file_abs in zip(file_list, abs_list):
             # Skip any files that will be written directly
