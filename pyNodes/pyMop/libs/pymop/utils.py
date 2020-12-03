@@ -596,7 +596,10 @@ def set_tag(item, tag, value):
     if item:
         tag_id = lxu.lxID4(tag)
         tag = lx.object.StringTag(item)
+        # Since we might be outside of a command lets wrap this up in its own command block.
+        CMD_SRV.BlockBegin("Setting tag: {}".format(tag_id), 0)
         tag.Set(tag_id, str(value))
+        CMD_SRV.BlockEnd()
 
 
 def get_tag(item, tag):
