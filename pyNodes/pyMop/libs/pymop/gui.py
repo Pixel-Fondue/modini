@@ -262,11 +262,11 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.show()
 
     def get_presets(self):
-        """ Method the get a list of all presets in the example folder."""
+        """ Method the get a list of all presets in the preset folder."""
         # return the directories in the presets folder
         if os.path.isdir(self.preset_folder):
             ex_dir_list = os.listdir(self.preset_folder)
-            # Check to see if example is a directory
+            # Check to see if preset is a directory
             self.preset_list = [
                 x for x in ex_dir_list if (os.path.isdir(os.path.join(self.preset_folder, x)))]
 
@@ -350,7 +350,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
 
     @staticmethod
     def make_index(folder, files, message):
-        """ Method to generate the body of an index.xml for packaging example files.
+        """ Method to generate the body of an index.xml for packaging preset files.
 
         Args:
             folder (str): The name of the folder.
@@ -375,56 +375,56 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         return xml
 
     def export_package(self, export_type="code"):
-        """ Method to export an example as a .lxp file.
+        """ Method to export an preset as a .lxp file.
 
         Args:
-            export_type (str): The type of export to do (code, example).
+            export_type (str): The type of export to do (code, preset).
         """
-        if export_type == "example":
-            # Export an existing example directory.
+        if export_type == "preset":
+            # Export an existing preset directory.
             presets = os.listdir(self.preset_folder)
-            # Ask the user where the example files are
-            sel_example, ok_to_save = QtGui.QInputDialog.getItem(
-                self.input_widget, "Export Example", "Select Example", presets, editable=False)
+            # Ask the user where the preset files are
+            sel_preset, ok_to_save = QtGui.QInputDialog.getItem(
+                self.input_widget, "Export Preset", "Select Preset", presets, editable=False)
             if ok_to_save:
-                # If the user has selected an example, ask where to save the .lpk file.
+                # If the user has selected an preset, ask where to save the .lpk file.
                 lpk_path = modo.dialogs.customFile(
                     "fileSave", "Export PyMop Package", ("Package", "Zip"),
                     ("Package File", "Zip File"), ext=("lpk", "zip"))
                 if lpk_path:
                     # If the user has chosen an export path, lets generate the lpk
-                    ex_files_list = []
-                    ex_file_app = ex_files_list.append
-                    ex_file_paths = []
-                    ex_file_paths_app = ex_file_paths.append
+                    pre_files_list = []
+                    pre_file_app = pre_files_list.append
+                    pre_file_paths = []
+                    pre_file_paths_app = pre_file_paths.append
 
-                    ex_directory = os.path.join(self.preset_folder, sel_example)
-                    ex_sep = os.path.join("presets", sel_example) + os.path.sep
+                    pre_directory = os.path.join(self.preset_folder, sel_preset)
+                    pre_sep = os.path.join("presets", sel_preset) + os.path.sep
 
-                    # Get All Files/Folders in example
-                    for ex_root, ex_dirs, ex_files in os.walk(ex_directory):
-                        for name in ex_files:
-                            name_path = os.path.join(ex_root, name)
-                            ex_file_paths_app(name_path)
+                    # Get All Files/Folders in preset
+                    for pre_root, pre_dirs, pre_files in os.walk(pre_directory):
+                        for name in pre_files:
+                            name_path = os.path.join(pre_root, name)
+                            pre_file_paths_app(name_path)
                             # Add file and replace any \ characters with / for index.xml format.
-                            ex_file_app(name_path.split(ex_sep)[1].replace("\\", "/"))
+                            pre_file_app(name_path.split(pre_sep)[1].replace("\\", "/"))
 
                     # Generate Index Data
                     install_msg = "Package will be available after you re-open the pyMop Editor."
-                    index_data = self.make_index(sel_example, ex_files_list, install_msg)
+                    index_data = self.make_index(sel_preset, pre_files_list, install_msg)
 
                     # Since an lpk file is just a zip file containing all files and an index.xml
                     # file. We will write our files directly to a zip file.
                     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
                         # Write out the index.xml file so that the lpk knows how to unpack
                         lpk.writestr("index.xml", index_data)
-                        # Iterate over each file that was in the example directory and write it into
+                        # Iterate over each file that was in the preset directory and write it into
                         # the zip file.
-                        for index_id, ex_file in enumerate(ex_file_paths):
-                            lpk.write(ex_file, ex_files_list[index_id])
+                        for index_id, pre_file in enumerate(pre_file_paths):
+                            lpk.write(pre_file, pre_files_list[index_id])
 
         else:
-            # If the user has selected an example, ask where to save the .lpk file.
+            # If the user has selected an preset, ask where to save the .lpk file.
             lpk_path = modo.dialogs.customFile(
                 "fileSave", "Export PyMop Package", ("Package", "Zip"),
                 ("Package File", "Zip File"), ext=("lpk", "zip"))
@@ -464,15 +464,15 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                     os.remove(scene_file)
 
     def save_preset(self, save_type="code"):
-        """ Method to save an example to your presets directory.
+        """ Method to save an preset to your presets directory.
 
         Args:
             save_type (str): The type of save to do (code, scene).
         """
         # get user input
         name, ok_to_save = QtGui.QInputDialog.getText(
-            self.input_widget, "Save Example", "Example Name:")
-        # If the user has given a name to save the example as
+            self.input_widget, "Save Preset", "Preset Name:")
+        # If the user has given a name to save the preset as
         if ok_to_save:
             # Get Code from document
             code = self.code_document.toPlainText()
@@ -499,13 +499,13 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                 lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
 
     def load_preset(self, preset_file, load_type="code"):
-        """ Method to load an example into your current editor or scene.
+        """ Method to load an preset into your current editor or scene.
 
         Args:
-            preset_file (str): The name of the example to load.
+            preset_file (str): The name of the preset to load.
             load_type (str): The type of save to do (code, scene).
         """
-        # Get file path of the example
+        # Get file path of the preset
         info_file = utils.dir_walk(preset_file, 0, "info.json")
 
         if load_type == "code" and os.path.exists(preset_file):
@@ -523,7 +523,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             self.update_py_mop()
             self.save_code()
         elif load_type == "scene":
-            # Open the example scene
+            # Open the preset scene
             lx.command("scene.open", filename=preset_file, mode="normal")
 
     def save_code(self):
@@ -611,17 +611,17 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         self.menu_file_export = QtGui.QMenu("Export Package")
         action_pack_code = QtGui.QAction("Export Code Package", self.menu_bar, checkable=False)
         action_pack_scene = QtGui.QAction("Export Scene Package", self.menu_bar, checkable=False)
-        action_pack_example = QtGui.QAction("Export Example Package", self.menu_bar,
+        action_pack_preset = QtGui.QAction("Export Preset Package", self.menu_bar,
                                             checkable=False)
-        # File > Save Example
+        # File > Save Preset
         self.menu_file_save = QtGui.QMenu("Save Preset")
-        action_export_code = QtGui.QAction("Save Code as Example", self.menu_bar, checkable=False)
-        action_export_scene = QtGui.QAction("Save Scene as Example", self.menu_bar,
+        action_export_code = QtGui.QAction("Save Code as Preset", self.menu_bar, checkable=False)
+        action_export_scene = QtGui.QAction("Save Scene as Preset", self.menu_bar,
                                             checkable=False)
         # File > Clear
         action_clear = QtGui.QAction("Clear Editor", self.menu_bar, checkable=False)
 
-        export_list = (action_pack_code, action_pack_scene, action_pack_example)
+        export_list = (action_pack_code, action_pack_scene, action_pack_preset)
         save_list = (action_export_code, action_export_scene)
 
         # File menu Add Actions. Silly for loop to add the menu items and their sub actions.
@@ -671,12 +671,12 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         # set icons
         action_save.setIcon(py_save_ico)
 
-        # Get Examples
+        # Get Presets
         self.get_presets()
 
         # Presets Menu
         self.menu_preset = QtGui.QMenu("Presets")
-        # Loop though Examples and add to menu
+        # Loop though presets and add to menu
         for preset_name in self.preset_list:
             # Check Directory
             preset_dirs = os.listdir(os.path.join(self.preset_folder, preset_name))
@@ -709,7 +709,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
                     # Create and add the icon to the menu item
                     preset_ico = QtGui.QIcon(preset_path)
                     preset_menu.setIcon(preset_ico)
-            # Add example to the example menu.
+            # Add preset to the preset menu.
             self.menu_preset.addMenu(preset_menu)
 
         # Help menu items
@@ -735,7 +735,7 @@ class PyMopEditorGUI(QtGui.QMainWindow):
         action_export_scene.triggered.connect(lambda: self.save_preset("scene"))
         action_pack_code.triggered.connect(lambda: self.export_package("code"))
         action_pack_scene.triggered.connect(lambda: self.export_package("scene"))
-        action_pack_example.triggered.connect(lambda: self.export_package("example"))
+        action_pack_preset.triggered.connect(lambda: self.export_package("preset"))
 
         # Trigger user values
         if use_tabs:

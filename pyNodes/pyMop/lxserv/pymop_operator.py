@@ -9,7 +9,7 @@ import lxifc
 import lxu
 import modo
 from modo.mathutils import Vector3, Matrix3, Matrix4
-
+lx.symbol.iSLOPE_AUTO
 import pymop
 from pymop import utils
 from pymop.preferences import SERVER_NAME, Types, Channels, Schematic as SCHEM

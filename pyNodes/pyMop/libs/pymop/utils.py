@@ -199,7 +199,7 @@ def add_user_channels(item_ident, channels):
             lx.command("channel.create", item=item_ident, name=channel, default=chan_value,
                        type=chan_type, mode=chan_mode, username=chan_name)
             # if channel is a value type, default value wont work
-            if chan_type in ["intrange", "pattern"]:
+            if chan_type in ["intrange", "pattern", "string"]:
                 lx.command("item.channel", item=item_ident, name=channel, value=chan_value)
             elif chan_type == "gradient":
                 # TODO: Handle gradients
@@ -216,6 +216,7 @@ def add_user_channels(item_ident, channels):
             for sub_chan in sub_channels:
                 sub_data = sub_channels.get(sub_chan)
                 sub_value = sub_data.get("value")
+                print(sub_chan)
                 lx.command("item.channel", item=item_ident, name=sub_chan, value=sub_value)
 
 
@@ -702,9 +703,7 @@ def get_channel(item, channel):
         # Get the channel representation rather than the value itself.
         value = lx.eval("item.channel name:{} item:{} value:?".format(channel, item.Ident()))
     elif chan_type == "gradstack":
-        # gradient = lx.object.GradientFilter(value)
-        # TODO: Extract keys and their attributes
-        value = None
+        value = get_grad_keys(item, chan_id)
     elif chan_type == "none":
         # This may be a divider object
         value = None
@@ -712,6 +711,25 @@ def get_channel(item, channel):
         value = item.ChannelValue(chan_id)
 
     return value
+
+
+def get_grad_keys(item, grad_chan):
+    # Generate an item read object.
+    read_obj = item.Context().Channels("setup", 0)
+    envelope_obj = read_obj.Envelope(item, grad_chan)
+    keyframe_obj = envelope_obj.Enumerator()  # type: lx.object.Keyframe
+    key_data = OrderedDict()
+    # Get the first key
+    keyframe_obj.First()
+    key_data = [keyframe_obj.GetTime()]
+    while True:
+        try:
+            keyframe_obj.Next()
+            key_data.append(keyframe_obj.GetTime())
+        except LookupError:
+            break
+
+    return key_data
 
 
 def get_range(int_range):

@@ -145,7 +145,7 @@
             "type": 4
         }
     },
-    "message": "",
+    "message": "This preset requires Instant Meshes to be installed on your machine\nPlease paste the path into the channel: \"Instant Mesh Location\"",
     "notes": "",
     "modo": "14.1v1"
 }

@@ -1,0 +1,25 @@
+{
+    "channels": {
+        "iterations": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Iterations",
+            "type_name": "integer",
+            "value": 50,
+            "mode": "scalar",
+            "type": 1
+        },
+        "subdivisions": {
+            "index": 6,
+            "mode_id": 0,
+            "name": "Subdivisions",
+            "type_name": "integer",
+            "value": 64,
+            "mode": "scalar",
+            "type": 1
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "13.2v1"
+}
