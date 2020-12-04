@@ -203,11 +203,40 @@ class SetErrorLine(lxu.command.BasicCommand):
         gui.set_editor_error(item.UniqueName(), line)
 
 
+class SetGradient(lxu.command.BasicCommand):
+    """ Basic command that sets the keys on a gradient channel.
+    """
+
+    def __init__(self):
+        lxu.command.BasicCommand.__init__(self)
+
+        self.dyna_Add("item", lx.symbol.sTYPE_STRING)
+        self.dyna_Add("channel", lx.symbol.sTYPE_INTEGER)
+
+    def cmd_Flags(self):
+        """ Allow for command to be undoable """
+        return lx.symbol.fCMD_MODEL | lx.symbol.fCMD_UNDO
+
+    def basic_Enable(self, msg):
+        # TODO: Add licensing here.
+        return True
+
+    def basic_Execute(self, msg, flags):
+        # Get the item id to set the code on.
+        item_id = self.dyna_String(0, 0)
+        channel_id = self.dyna_String(1, 0)
+        item = utils.get_scene_item(item_id)
+
+        gradient_data = utils.ACTIVE_GRADIENT_DATA
+
+
+
 lx.bless(PyMopEditorCommand, SERVER_NAME)
 lx.bless(SetPythonCode, (SERVER_NAME + ".SetCode"))
 lx.bless(SetErrorLine, (SERVER_NAME + ".SetLine"))
 lx.bless(ResetPyMopColors, (SERVER_NAME + ".ResetColor"))
 lx.bless(ExpandPythonCode, SERVER_NAME + ".expand")
+lx.bless(SetGradient, SERVER_NAME + ".SetGradient")
 
 # Initialize the listener to close any windows
 scene_close_listener = PyMopSessionListener()

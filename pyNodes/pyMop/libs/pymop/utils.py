@@ -27,6 +27,7 @@ MODO_MAIN = None
 EDITORS = {}
 ERRORS = {}
 ACTIVE_PYMOP_CODE = ""
+ACTIVE_GRADIENT_DATA = None
 EXPANDED = False
 PYMOP_TYPE = None
 HELP_TEXT = None
@@ -183,6 +184,7 @@ def clear_user_channels(item):
 
 
 def add_user_channels(item_ident, channels):
+    global ACTIVE_GRADIENT_DATA
     # prep all channels.
     for channel in channels:
         print(channel)
@@ -202,8 +204,10 @@ def add_user_channels(item_ident, channels):
             if chan_type in ["intrange", "pattern", "string"]:
                 lx.command("item.channel", item=item_ident, name=channel, value=chan_value)
             elif chan_type == "gradient":
-                # TODO: Handle gradients
-                pass
+                print("ChannelData", chan_data)
+                ACTIVE_GRADIENT_DATA = chan_data
+                #lx.command("PythonMeshOpEditor.SetGradient", item=item_ident, channel=chan_id)
+                set_grad_keys(item_ident, channel, chan_value)
         else:
             # Add the vector channel
             lx.command("channel.create", item=item_ident, name=channel, type=chan_type,
@@ -468,10 +472,10 @@ def quat_slerp(quat_a, quat_b, value):
     quat_m = Quaternion()
 
     # Calculate angle _a and _b.
-    cosHalfTheta = quat_a.w * quat_b.w + quat_a.x * quat_b.x + quat_a.y * quat_b.y + quat_a.z * quat_b.z
+    cos_half_theta = quat_a.w * quat_b.w + quat_a.x * quat_b.x + quat_a.y * quat_b.y + quat_a.z * quat_b.z
 
     # if _a==_b or _a=-_b then theta = 0 and we can return _a
-    if abs(cosHalfTheta) >= 1.0:
+    if abs(cos_half_theta) >= 1.0:
         quat_m.w = quat_a.w
         quat_m.x = quat_a.x
         quat_m.y = quat_a.y
@@ -479,21 +483,21 @@ def quat_slerp(quat_a, quat_b, value):
         return quat_m
 
     # Calculate temporary values.
-    halfTheta = math.acos(cosHalfTheta)
-    sinHalfTheta = math.sqrt(1.0 - cosHalfTheta * cosHalfTheta)
+    half_theta = math.acos(cos_half_theta)
+    sin_half_theta = math.sqrt(1.0 - cos_half_theta * cos_half_theta)
 
     # if theta = 180 degrees then result is not fully defined
     # we could rotate around any axis normal to _a or _b
     # compare floating point absolute
-    if math.fabs(sinHalfTheta) < 0.001:
+    if math.fabs(sin_half_theta) < 0.001:
         quat_m.w = (quat_a.w * 0.5 + quat_b.w * 0.5)
         quat_m.x = (quat_a.x * 0.5 + quat_b.x * 0.5)
         quat_m.y = (quat_a.y * 0.5 + quat_b.y * 0.5)
         quat_m.z = (quat_a.z * 0.5 + quat_b.z * 0.5)
         return quat_m
 
-    ratio_a = math.sin((1 - value) * halfTheta) / sinHalfTheta
-    ratio_b = math.sin(value * halfTheta) / sinHalfTheta;
+    ratio_a = math.sin((1 - value) * half_theta) / sin_half_theta
+    ratio_b = math.sin(value * half_theta) / sin_half_theta
 
     # Calculate the final Quaternion.
     quat_m.w = (quat_a.w * ratio_a + quat_b.w * ratio_b)
@@ -514,9 +518,7 @@ def get_identity(lx_mesh):
     Returns:
         (list): List that contains the items Ident and the items Unique Name
     """
-
     item = MESH_SRV.ItemFromMesh(lx_mesh)
-
     return [item.Ident(), item.UniqueName()]
 
 
@@ -714,22 +716,41 @@ def get_channel(item, channel):
 
 
 def get_grad_keys(item, grad_chan):
-    # Generate an item read object.
+    # Generate an read object.
     read_obj = item.Context().Channels("setup", 0)
     envelope_obj = read_obj.Envelope(item, grad_chan)
     keyframe_obj = envelope_obj.Enumerator()  # type: lx.object.Keyframe
-    key_data = OrderedDict()
+    key_data = []
     # Get the first key
     keyframe_obj.First()
-    key_data = [keyframe_obj.GetTime()]
+    key_data.append({"time": keyframe_obj.GetTime(),
+                     "value": keyframe_obj.GetValueF(lx.symbol.iENVSIDE_BOTH)})
     while True:
         try:
             keyframe_obj.Next()
-            key_data.append(keyframe_obj.GetTime())
+            key_data.append({"time": keyframe_obj.GetTime(),
+                             "value": keyframe_obj.GetValueF(lx.symbol.iENVSIDE_BOTH)})
         except LookupError:
             break
 
     return key_data
+
+
+def set_grad_keys(item, grad_chan, key_data):
+    # If just given the items name, get the item from the scene.
+    if isinstance(item, str):
+        item = get_scene_item(item)
+    # Generate an write object.
+    read_obj = lx.object.ChannelWrite(item.Context().Channels("setup", 0))
+    channel_id = item.ChannelLookup(grad_chan)
+    envelope_obj = read_obj.Envelope(item, channel_id)  # type: lxu.object.Envelope
+    keyframe_obj = envelope_obj.Enumerator()  # type: lx.object.Keyframe
+
+    # Since we might be outside of a command lets wrap this up in its own command block to be safe.
+    CMD_SRV.BlockBegin("Setting gradient on: {}".format(item.Ident()), 0)
+    for key in key_data:
+        keyframe_obj.AddF(key.get("time"), key.get("value"))
+    CMD_SRV.BlockEnd()
 
 
 def get_range(int_range):
