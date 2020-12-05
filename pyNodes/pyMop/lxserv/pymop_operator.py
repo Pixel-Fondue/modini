@@ -114,13 +114,18 @@ class PyMeshOperation(lxifc.MeshOperation):
             (tuple): The value of each channel wrapped in a vector object.
         """
         if len(chan_type) == 3:
-            return Vector3(self.channel_dict[".".join((chan_name, chan_type[0]))],
-                           self.channel_dict[".".join((chan_name, chan_type[1]))],
-                           self.channel_dict[".".join((chan_name, chan_type[2]))])
+            try:
+                return Vector3(self.channel_dict.get(".".join((chan_name, chan_type[0])), 0),
+                               self.channel_dict.get(".".join((chan_name, chan_type[1])), 0),
+                               self.channel_dict.get(".".join((chan_name, chan_type[2]))), 0)
+            except TypeError:
+                return (self.channel_dict.get(".".join((chan_name, chan_type[0])), 0),
+                        self.channel_dict.get(".".join((chan_name, chan_type[1])), 0),
+                        self.channel_dict.get(".".join((chan_name, chan_type[2])), 0))
         else:
             chan_list = []
             for char in chan_type:
-                chan_list.append(self.channel_dict[".".join((chan_name, char))])
+                chan_list.append(self.channel_dict.get(".".join((chan_name, char)), 0))
             return chan_list
 
     def mop_Evaluate(self, mesh, sel_type, sel_mode):
@@ -179,20 +184,14 @@ class PyMeshOperation(lxifc.MeshOperation):
 
         except Exception as e:
             # If we run into an error we need to alert the user and show the error in the
-            try:
-                # Try to parse the error and set the error line.
-                exc_type, exc_obj, exc_tb = sys.exc_info()
-                # Get the last traceback line number:
-                while exc_tb is not None:
-                    line_error = exc_tb.tb_lineno
-                    exc_tb = exc_tb.tb_next
-                # Print info to console.
-                lx.out("Error on line {} for: ({})".format(line_error, mop_item.UniqueName()))
-                lx.out(traceback.format_exc())
-                # If editor is open highlight the line.
-                utils.set_line(mop_item.Ident(), line_error)
-            except:
-                lx.out(traceback.format_exc())
+            error = traceback.format_exc()
+            # Try to parse the error and set the error line.
+            error_line = utils.parse_error(error)
+            # Print info to console.
+            lx.out("Error: ({})".format(mop_item.UniqueName()))
+            lx.out(traceback.format_exc())
+            # If editor is open highlight the line.
+            utils.set_line(mop_item.Ident(), error_line)
 
     def mop_SetTransform(self, matrix):
         """ Method that MODO uses to return the matrix of the input geometry.
@@ -447,6 +446,8 @@ class PyMopModifier(lxifc.Modifier):
             elif channel.symbol == "gradstack":
                 mesh_op.channel_dict[channel.name] = lx.object.GradientFilter(
                     self._attr.Value(channel.index, 0))
+                if channel.name[-1] in ["R", "X", "U"]:
+                    mesh_op.channel_dict
             elif channel.symbol == "+intrange":
                 int_range = lx.object.IntRange(self._attr.Value(channel.index, 0))
                 mesh_op.channel_dict[channel.name] = utils.get_range(int_range)

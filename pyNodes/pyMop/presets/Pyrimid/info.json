@@ -2,10 +2,12 @@
     "channels": {
         "size": {
             "index": 5,
+            "mode_id": 0,
             "name": "Size",
             "type_name": "float",
-            "type": 2,
-            "value": 1.9800000190734863
+            "value": 1.0,
+            "mode": "scalar",
+            "type": 2
         }
     },
     "notes": "",

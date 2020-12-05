@@ -1,0 +1,16 @@
+{
+    "channels": {
+        "selection_set": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Selection Set",
+            "type_name": "string",
+            "value": "EdgeSel_mOp",
+            "mode": "scalar",
+            "type": 4
+        }
+    },
+    "message": "This operator will only make the edge selection set.\nYou will need to add a delete node and use\n a select by selection set node.",
+    "notes": "",
+    "modo": "14.1v1"
+}

@@ -144,38 +144,6 @@ class SetPythonCode(lxu.command.BasicCommand):
                 print e
 
 
-class ExpandPythonCode(lxu.command.BasicCommand):
-    """ Basic command that sets the error line on the given node
-    """
-
-    def __init__(self):
-        lxu.command.BasicCommand.__init__(self)
-
-        self.dyna_Add("expand", lx.symbol.sTYPE_BOOLEAN)
-        self.dyna_SetFlags(0, lx.symbol.fCMDARG_QUERY)
-
-    def cmd_Flags(self):
-        """ Allow for command to be undoable """
-        return lx.symbol.fCMD_UI | lx.symbol.fCMD_UNDO
-
-    def basic_Enable(self, msg):
-        # TODO: Add licensing here.
-        return True
-
-    def basic_Execute(self, msg, flags):
-        # Get the passed in value
-        expanded = self.dyna_Bool(0, 0)
-        # Update the utils constant
-        utils.EXPANDED = expanded
-
-    def cmd_Query(self, index, vaQuery):
-        value_array = lx.object.ValueArray(vaQuery)
-
-        value_array.AddInt(utils.EXPANDED)
-
-        return True
-
-
 class SetErrorLine(lxu.command.BasicCommand):
 
     def __init__(self):
@@ -203,40 +171,10 @@ class SetErrorLine(lxu.command.BasicCommand):
         gui.set_editor_error(item.UniqueName(), line)
 
 
-class SetGradient(lxu.command.BasicCommand):
-    """ Basic command that sets the keys on a gradient channel.
-    """
-
-    def __init__(self):
-        lxu.command.BasicCommand.__init__(self)
-
-        self.dyna_Add("item", lx.symbol.sTYPE_STRING)
-        self.dyna_Add("channel", lx.symbol.sTYPE_INTEGER)
-
-    def cmd_Flags(self):
-        """ Allow for command to be undoable """
-        return lx.symbol.fCMD_MODEL | lx.symbol.fCMD_UNDO
-
-    def basic_Enable(self, msg):
-        # TODO: Add licensing here.
-        return True
-
-    def basic_Execute(self, msg, flags):
-        # Get the item id to set the code on.
-        item_id = self.dyna_String(0, 0)
-        channel_id = self.dyna_String(1, 0)
-        item = utils.get_scene_item(item_id)
-
-        gradient_data = utils.ACTIVE_GRADIENT_DATA
-
-
-
 lx.bless(PyMopEditorCommand, SERVER_NAME)
 lx.bless(SetPythonCode, (SERVER_NAME + ".SetCode"))
 lx.bless(SetErrorLine, (SERVER_NAME + ".SetLine"))
 lx.bless(ResetPyMopColors, (SERVER_NAME + ".ResetColor"))
-lx.bless(ExpandPythonCode, SERVER_NAME + ".expand")
-lx.bless(SetGradient, SERVER_NAME + ".SetGradient")
 
 # Initialize the listener to close any windows
 scene_close_listener = PyMopSessionListener()

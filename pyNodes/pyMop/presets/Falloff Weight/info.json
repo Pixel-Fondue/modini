@@ -1,0 +1,16 @@
+{
+    "channels": {
+        "falloff_input": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Falloff Input",
+            "type_name": "integer",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "14.1v1"
+}

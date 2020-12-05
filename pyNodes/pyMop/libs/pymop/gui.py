@@ -47,26 +47,31 @@ def get_main_window():
                 return utils.MODO_MAIN
 
 
-def get_editor_window(name, ident=None):
+def get_editor_window(name, ident=None, doc=False):
     """Method to get the editor window by name.
 
     Args:
         name (str): The name of the window to get.
         ident (str): The ident of the item the editor belongs to.
+        doc (bool): If true, gets the documents
 
     Returns:
         (PyMopEditorGUI): The Editor window.
     """
     editor = utils.MODO_MAIN.findChild(QtGui.QMainWindow, ident) if ident else None
+    if editor and not doc:
+        # If we just want the window that just got found.
+        return editor
     if not editor:
         for top in utils.QT_APP.topLevelWidgets():
             if top.windowTitle() == "PyMOp Editor: " + name:
-                editor = top
-                break
-    if editor:
-        child = editor.findChild(QtGui.QPlainTextEdit, "code_editor")
-        if child:
-            return child
+                if doc:
+                    # If we want to find the code document, search for it.
+                    child = top.findChild(QtGui.QPlainTextEdit, "code_editor")
+                    if child:
+                        return child
+                else:
+                    return top
 
 
 def set_editor_error(name, line):
@@ -76,7 +81,7 @@ def set_editor_error(name, line):
         name (str): Name of the editor to set.
         line (int): Line number to set error on.
     """
-    editor = get_editor_window(name)
+    editor = get_editor_window(name, doc=True)
     if editor and line:
         editor.error_line = int(line)
         editor.highlightErrorLine()
@@ -505,8 +510,10 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             preset_file (str): The name of the preset to load.
             load_type (str): The type of save to do (code, scene).
         """
+
         # Get file path of the preset
         info_file = utils.dir_walk(preset_file, 0, "info.json")
+        save = "No"
 
         if load_type == "code" and os.path.exists(preset_file):
             # read in code data
@@ -518,10 +525,12 @@ class PyMopEditorGUI(QtGui.QMainWindow):
             if os.path.exists(info_file):
                 with open(info_file, "r") as data_file:
                     preset_info = json.load(data_file, object_pairs_hook=OrderedDict)
-                utils.apply_preset(self.mop_item, preset_info)
+                save = utils.apply_preset(self.mop_item, preset_info)
             # Update ui to save text and update the channels
             self.update_py_mop()
-            self.save_code()
+            if save == "yes":
+                # Save the code if the user selects yes
+                self.save_code()
         elif load_type == "scene":
             # Open the preset scene
             lx.command("scene.open", filename=preset_file, mode="normal")

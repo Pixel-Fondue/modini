@@ -1,0 +1,41 @@
+{
+    "channels": {
+        "TransformMat": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "TransformMat",
+            "type_name": "matrix",
+            "value": [
+                [
+                    0,
+                    0,
+                    0,
+                    0
+                ],
+                [
+                    0,
+                    0,
+                    0,
+                    0
+                ],
+                [
+                    0,
+                    0,
+                    0,
+                    0
+                ],
+                [
+                    0,
+                    0,
+                    0,
+                    0
+                ]
+            ],
+            "mode": "scalar",
+            "type": 4
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "14.1v1"
+}

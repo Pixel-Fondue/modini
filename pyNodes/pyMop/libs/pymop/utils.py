@@ -4,6 +4,7 @@ A group of helpers used to assist in various parts of pyMop
 """
 from copy import deepcopy
 from collections import OrderedDict
+import re
 import os
 import math
 import json
@@ -27,14 +28,13 @@ MODO_MAIN = None
 EDITORS = {}
 ERRORS = {}
 ACTIVE_PYMOP_CODE = ""
-ACTIVE_GRADIENT_DATA = None
 EXPANDED = False
 PYMOP_TYPE = None
 HELP_TEXT = None
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 BYPASS_CHAN = ["meshOpObj", "enable", "selectionType", "useWorldXfrm", "code"]
 TYPE_LOOKUP = {"gradstack": "gradient", "+intrange": "intrange", "+pattern": "pattern",
-               "none": "divider"}
+               "none": "divider", "matrix4": "matrix"}
 CHAN_LOOKUP = {lx.symbol.iCHANMODE_RGB: "vecRGB", lx.symbol.iCHANMODE_RGBA: "vecRGBA",
                lx.symbol.iCHANMODE_UV: "vecUV", lx.symbol.iCHANMODE_UVW: "vecUVW",
                lx.symbol.iCHANMODE_XY: "vecXY", lx.symbol.iCHANMODE_XYZ: "vecXYZ",
@@ -111,19 +111,21 @@ def apply_preset(item, preset_info):
     CMD_SRV.BlockBegin("Applying preset on: {}".format(item.Ident()), 0)
     preset_channels = preset_info.get("channels")
     preset_message = preset_info.get("message")
+    user_choice = "no"
     if preset_channels:
         title = "Replace User Channels"
         message = ("Would you like to reset user channels?\n\n"
                    "Resetting channels will remove any existing channels\n"
                    "and add channels required for the preset.")
-        d = yesNo(title, message)
-        if d == "yes":
+        user_choice = yesNo(title, message)
+        if user_choice == "yes":
             clear_user_channels(item)
             add_user_channels(item.Ident(), preset_channels)
     if preset_message:
         # If there is a message, display it to the user.
         alert("Preset Info", preset_message)
     CMD_SRV.BlockEnd()
+    return user_choice
 
 
 def make_index(folder, files, message, preset=True, comp=False):
@@ -165,13 +167,19 @@ def make_index(folder, files, message, preset=True, comp=False):
 def clear_user_channels(item):
     # Drop All channels
     CHAN_SEL.drop()
+    user_channels = []
     # Loop through all channels by name
-    for channel in item.ChannelList():
+    for channel in reversed(item.ChannelList()):
         # Convert channel name to index
-        chanID = item.ChannelLookup(channel)
+        try:
+            chan_id = item.ChannelLookup(channel)
+        except LookupError:
+            # Possibly leftover from gradient and no longer exists.
+            # If name.X is removed name.Y and name.Z automatically go as well.
+            continue
         try:
             # If the channel has a package it is not a userChannel
-            item.ChannelPackage(chanID)
+            item.ChannelPackage(chan_id)
         except LookupError:
             # If we get an error, the channel does not have
             # a package therefore it is a user channel
@@ -184,10 +192,8 @@ def clear_user_channels(item):
 
 
 def add_user_channels(item_ident, channels):
-    global ACTIVE_GRADIENT_DATA
     # prep all channels.
     for channel in channels:
-        print(channel)
         chan_data = channels.get(channel)
         chan_id = chan_data.get("type")
         chan_type = chan_data.get("type_name")
@@ -204,24 +210,20 @@ def add_user_channels(item_ident, channels):
             if chan_type in ["intrange", "pattern", "string"]:
                 lx.command("item.channel", item=item_ident, name=channel, value=chan_value)
             elif chan_type == "gradient":
-                print("ChannelData", chan_data)
-                ACTIVE_GRADIENT_DATA = chan_data
-                #lx.command("PythonMeshOpEditor.SetGradient", item=item_ident, channel=chan_id)
                 set_grad_keys(item_ident, channel, chan_value)
         else:
             # Add the vector channel
             lx.command("channel.create", item=item_ident, name=channel, type=chan_type,
                        mode=chan_mode, username=chan_name)
-            if chan_type == "gradient":
-                # We don't yet support setting sub gradients :(
-                continue
             # Channel is a vector channel so loop over all sub channels and set them individually.
             sub_channels = chan_data.get("channels", [])
             for sub_chan in sub_channels:
                 sub_data = sub_channels.get(sub_chan)
                 sub_value = sub_data.get("value")
-                print(sub_chan)
-                lx.command("item.channel", item=item_ident, name=sub_chan, value=sub_value)
+                if chan_type == "gradient":
+                    set_grad_keys(item_ident, sub_chan, sub_value)
+                else:
+                    lx.command("item.channel", item=item_ident, name=sub_chan, value=sub_value)
 
 
 def get_formatted_channels(item, sub_value_only=True):
@@ -742,10 +744,12 @@ def set_grad_keys(item, grad_chan, key_data):
         item = get_scene_item(item)
     # Generate an write object.
     read_obj = lx.object.ChannelWrite(item.Context().Channels("setup", 0))
+    # Get the Gradient channel.
     channel_id = item.ChannelLookup(grad_chan)
+    # Get the Envelope that contains all the key information.
     envelope_obj = read_obj.Envelope(item, channel_id)  # type: lxu.object.Envelope
+    # Get the Keyframe object from the envelope.
     keyframe_obj = envelope_obj.Enumerator()  # type: lx.object.Keyframe
-
     # Since we might be outside of a command lets wrap this up in its own command block to be safe.
     CMD_SRV.BlockBegin("Setting gradient on: {}".format(item.Ident()), 0)
     for key in key_data:
@@ -822,3 +826,13 @@ def set_unknown_chan(item, channel, value):
     item.SetChannel(chan_id, value)
     # Wrap up the Command Block
     CMD_SRV.BlockEnd()
+
+
+def parse_error(error):
+    pattern = re.compile("(?<=File \"<string>\", line )(.*)(?=,)")
+    errors = re.findall(pattern, error)
+    if len(errors) >= 1:
+        # Make sure its a digit
+        if error[0].isalnum():
+            return int(errors[0])
+    return 0

@@ -1,0 +1,117 @@
+{
+    "channels": {
+        "color_ramp": {
+            "channels": {
+                "color_ramp.B": {
+                    "value": [
+                        {
+                            "value": 0.0,
+                            "time": 0.0
+                        },
+                        {
+                            "value": 0.0,
+                            "time": 0.17833333333333332
+                        },
+                        {
+                            "value": 0.0,
+                            "time": 0.365
+                        },
+                        {
+                            "value": 0.2018074244260788,
+                            "time": 0.5416666666666665
+                        },
+                        {
+                            "value": 0.9800000190734863,
+                            "time": 0.7916666666666665
+                        },
+                        {
+                            "value": 1.0,
+                            "time": 1.0
+                        }
+                    ]
+                },
+                "color_ramp.G": {
+                    "value": [
+                        {
+                            "value": 0.0,
+                            "time": 0.0
+                        },
+                        {
+                            "value": 0.030373871326446533,
+                            "time": 0.17833300000000005
+                        },
+                        {
+                            "value": 0.9597947597503662,
+                            "time": 0.365
+                        },
+                        {
+                            "value": 0.9578515887260437,
+                            "time": 0.5416666666666665
+                        },
+                        {
+                            "value": 0.05975031852722168,
+                            "time": 0.7916666666666665
+                        },
+                        {
+                            "value": 1.0,
+                            "time": 1.0
+                        }
+                    ]
+                },
+                "color_ramp.R": {
+                    "value": [
+                        {
+                            "value": 0.0,
+                            "time": 0.0
+                        },
+                        {
+                            "value": 1.0,
+                            "time": 0.17833333333333332
+                        },
+                        {
+                            "value": 1.0,
+                            "time": 0.365
+                        },
+                        {
+                            "value": 0.12222222238779068,
+                            "time": 0.5416666666666665
+                        },
+                        {
+                            "value": 0.012248820625245571,
+                            "time": 0.7916666666666665
+                        },
+                        {
+                            "value": 1.0,
+                            "time": 1.0
+                        }
+                    ]
+                }
+            },
+            "type_name": "gradient",
+            "type": 3,
+            "name": "Color Ramp",
+            "mode": "vecRGB"
+        },
+        "min": {
+            "index": 8,
+            "mode_id": 0,
+            "name": "Min",
+            "type_name": "distance",
+            "value": 0.0,
+            "mode": "scalar",
+            "type": 2
+        },
+        "max": {
+            "index": 9,
+            "mode_id": 0,
+            "name": "Max",
+            "type_name": "distance",
+            "value": 0.85,
+            "mode": "scalar",
+            "type": 2
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "14.1v1"
+}

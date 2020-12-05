@@ -1,12 +1,15 @@
 # python
-import os
+import os, sys
 from os.path import join, exists, dirname, expanduser
 import shutil
 
 repo_dir = join(dirname(__file__), "pyNodes")
-install_path = expanduser(r"~\AppData\Roaming\Luxology\Kits")
+if sys.platform == "win32":
+    install_path = expanduser(r"~\AppData\Roaming\Luxology\Kits")
+elif sys.platform == "darwin":
+    install_path = expanduser("~/Library/Application Support/Luxology/Kits")
+# Override install location
 #install_path = os.path.expanduser("~/Documents/nike_managed_data/modo/Kits")
-install_path = "/Users/SFrueh/Library/Application Support/Luxology/Kits"
 
 # The name of the kit to copy over
 nodes = {"pyMop": "pythonMeshOp", "pyExpress": "pythonExpress"}
