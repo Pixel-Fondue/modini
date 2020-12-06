@@ -169,7 +169,9 @@ class PyMeshOperation(lxifc.MeshOperation):
         falloff_list = self.falloff_list
         user_channels = self.channel_dict
         particle_list = self.particle_list
-        mop_matrix = self.input_mesh_matrix
+        # mop_matrix = self.input_mesh_matrix
+        # Extract the matrix from the mesh item since mop_Set_Transform is not working on mac :(
+        mop_matrix = utils.get_mesh_matrix(mesh_obj, scene_time, user_channels.get("useWorldXfrm"))
 
         try:
             # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
@@ -200,18 +202,21 @@ class PyMeshOperation(lxifc.MeshOperation):
             matrix (matrix): The transformation matrix of the input geometry.
             ((1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (0.0, 0.0, 0.0, 1.0))
         """
-        try:
-            # Create a matrix value. On MacOS the result from a CreateValue must be stored as a
-            # variable before casting as a type otherwise Modo will crash. :(
-            matrix_value = VALUE_SRV.CreateValue(lx.symbol.sTYPE_MATRIX4)
-            mop_matrix = lxu.object.Matrix(matrix_value)
-            # Set the matrix value to the incoming matrix
-            mop_matrix.Set4(matrix)
-            self.input_mesh_matrix = mop_matrix
-        except Exception as e:
-            # In case we get a failure, print it out and just pass the matrix as is.
-            print(e)
-            self.input_mesh_matrix = matrix
+        # try:
+        #     # Create a matrix value. On MacOS the result from a CreateValue must be stored as a
+        #     # variable before casting as a type otherwise Modo will crash. :(
+        #     matrix_value = VALUE_SRV.CreateValue(lx.symbol.sTYPE_MATRIX4)
+        #     mop_matrix = lxu.object.Matrix(matrix_value)
+        #     # Set the matrix value to the incoming matrix
+        #     mop_matrix.Set4(matrix)
+        #     self.input_mesh_matrix = mop_matrix
+        # except Exception as e:
+        #     # In case we get a failure, print it out and just pass the matrix as is.
+        #     print(e)
+        #     self.input_mesh_matrix = matrix
+
+        # Currently not working on mac for modo 13 and 14 :(
+        pass
 
 
 class PyMopModifier(lxifc.Modifier):
@@ -326,7 +331,7 @@ class PyMopModifier(lxifc.Modifier):
             except:
                 chan_storage = None
 
-            if chan_name not in utils.BYPASS_CHAN:
+            if chan_name not in utils.BYPASS_CHAN or chan_name in ["useWorldXfrm"]:
                 chan_index = self._add(item, chan_name, READ)
                 chan_data = user_channel(index=chan_index, symbol=chan_symbol, name=chan_name,
                                          storage=chan_storage, type=chan_type)

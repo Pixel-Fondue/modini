@@ -97,7 +97,7 @@ class ResetPyMopColors(lxu.command.BasicCommand):
         lx.command("user.value", name="pyMop.def", value="0.4039 0.549 0.6941")
         lx.command("user.value", name="pyMop.class", value="0.6275 0.5098 0.7412")
         lx.command("user.value", name="pyMop.string", value="0.9255 0.4628 0.0")
-        lx.command("user.value", name="pyMop.string2", value="0.4 0.4549 0.4824")
+        lx.command("user.value", name="pyMop.string2", value="0.7 0.76 0.82")
         lx.command("user.value", name="pyMop.comment", value="0.4 0.4549 0.4824")
         lx.command("user.value", name="pyMop.whitespace", value="0.2586 0.2972 0.3165")
         lx.command("user.value", name="pyMop.self", value="0.4 0.851 0.9373")

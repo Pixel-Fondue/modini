@@ -17,6 +17,7 @@ from modo import Matrix3, Matrix4, Quaternion
 MESH_SRV = lx.service.Mesh()
 SCENE_SRV = lxu.service.Scene()
 CMD_SRV = lx.service.Command()
+VALUE_SRV = lxu.service.Value()
 PLAT_SRV = lx.service.Platform()
 SCENE_SEL = lxu.select.SceneSelection()
 ITEM_SEL = lxu.select.ItemSelection()
@@ -82,7 +83,7 @@ def get_help(help):
         return help
     else:
         utils_file = os.path.abspath(__file__)
-        help_path = dir_walk(utils_file, 2, ("help", "help.txt"))
+        help_path = dir_walk(utils_file, 2, ("help", "help.py"))
         with open(help_path, "r") as help_file:
             help = help_file.read()
         return help
@@ -291,6 +292,26 @@ def get_formatted_channels(item, sub_value_only=True):
             channels[chan] = chan_data
         prev_chan = chan.split(".")[0]
     return channels
+
+
+def get_mesh_matrix(mesh_obj, time=0, world=False):
+    """Extract the item from a mesh object and query the local or world matrix.
+
+    Args:
+        mesh_obj (lxu.object.Mesh): The mesh to extract the matrix from.
+        time (float): The time to evaluate the matrix channel.
+        world (bool): If true, returns world matrix else local.
+
+    Returns:
+        (lx.object.Matrix): The local or world matrix of the mesh item.
+    """
+    item = MESH_SRV.ItemFromMesh(mesh_obj)  # type: lxu.object.Item
+
+    matrix_chan = "worldMatrix" if world else "localMatrix"
+    matrix_id = item.ChannelLookup(matrix_chan)
+    item.ReadEvaluated(time)
+    matrix_raw = item.ChannelValue(matrix_id)
+    return lx.object.Matrix(matrix_raw)
 
 
 # Math Helpers
