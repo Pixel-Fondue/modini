@@ -178,7 +178,7 @@ class PyMopVisitor(lxifc.Visitor):
         iterator. For each item in the iterator, vis_Evaluate() gets called.
 
         Args:
-            item lx.object.Item: The item in which the iteration is occurring.
+            item (lx.object.Item): The item in which the iteration is occurring.
             init_extra (str): The extra attributes to initialize.
             eval_extra (str): The extra attributes to evaluate.
         """

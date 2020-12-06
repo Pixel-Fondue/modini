@@ -386,7 +386,7 @@ def list_to_mat(matrix_list, m_type="column"):
 
 
 def invert_xform(matrix_list, as_list=True):
-    """
+    """Method to invert the incoming matrix.
 
     Args:
         matrix_list (Martix3 list): The list format of a matrix3
