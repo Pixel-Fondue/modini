@@ -401,7 +401,7 @@ class ScriptInputWidget(QPlainTextEdit):
         if selection_start == selection_end:
             selected_text = caret.block().text()
         else:
-            selected_text = caret.selected_text()
+            selected_text = caret.selectedText()
 
         selected_split = selected_text.splitlines()
         if not selected_split:
@@ -462,7 +462,7 @@ class ScriptInputWidget(QPlainTextEdit):
         sel_end = caret.selectionEnd()
 
         # Get selection split to lines
-        selected_text = caret.selected_text()
+        selected_text = caret.selectedText()
         selected_split = selected_text.splitlines()
 
         # Add tab to start of lines
@@ -494,7 +494,7 @@ class ScriptInputWidget(QPlainTextEdit):
         if sel_start == sel_end:
             selected_text = caret.block().text()
         else:
-            selected_text = caret.selected_text()
+            selected_text = caret.selectedText()
         selected_split = selected_text.splitlines()
 
         # Remove tab from start of lines

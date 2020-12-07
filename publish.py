@@ -21,6 +21,7 @@ path = os.path.join(root, "pyNodes", "pyMop")
 path = os.path.normpath(path)
 preset_path = os.path.join(root, "pyNodes", "pyMop_presets")
 preset_path = os.path.normpath(preset_path)
+license = os.path.join(root, "LICENSE")
 index = os.path.join(path, "index.cfg")
 icon = os.path.join(path, "configs", "pymop_icons.cfg")
 build = os.path.join(root, "build")
@@ -85,6 +86,8 @@ for build in build_types:
 
     # Build the LPK file.
     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
+        # Add the license
+        lpk.write("license", license)
         # Write out the index.xml file so that the lpk knows how to unpack
         lpk.writestr("index.xml", index_data)
         # Write out the index.config file
@@ -147,5 +150,3 @@ for preset in os.listdir(preset_path):
             for kit_file, kit_file_abs in zip(file_list, abs_list):
                 # Write the file into the zip.
                 lpk.write(kit_file_abs, kit_file)
-
-        print index_data
