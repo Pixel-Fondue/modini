@@ -129,7 +129,7 @@ def apply_preset(item, preset_info):
     return user_choice
 
 
-def make_index(folder, files, message, preset=True, comp=False):
+def make_index(folder, files, message, preset=True, name=None, comp=False):
     """ Method to generate the body of an index.xml for packaging example files.
 
     Args:
@@ -153,7 +153,7 @@ def make_index(folder, files, message, preset=True, comp=False):
     for file_name in files:
         preset = "presets" if preset else ""
         if preset:
-            root = "/".join((folder, "presets", file_name))
+            root = "/".join((folder, "presets", name, file_name))
         else:
             if comp and "presets" not in file_name and file_name.endswith(".py"):
                 file_name += "c"
