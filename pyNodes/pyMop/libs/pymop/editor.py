@@ -1,0 +1,955 @@
+# python
+import sys
+import re
+import lx
+import PySide
+from PySide import QtGui, QtCore
+from PySide.QtGui import QColor, QSyntaxHighlighter, QPlainTextEdit
+from PySide.QtCore import QRegExp, Qt
+import pydoc
+from pymop.preferences import Styles
+
+ICONSIZE = 22
+FN_CTRLKEYNAME = "Ctrl"
+FN_SPACESINTAB = 4
+
+EDITOR_BKGND_COLOR = QColor(41, 49, 52)
+LINE_EDITOR_BKGND_COLOR = QColor(52, 63, 65)
+TEXT_COLOR = QColor(200, 200, 200)
+LINE_NUMBER_COLOR = QColor(100, 100, 100)
+LINE_NUMBER_CURRENT_COLOR = QColor(160, 160, 160)
+LINE_NUMBER_ERROR_COLOR = QColor(127, 0, 0)
+LINE_HIGHLIGHT_COLOR = QColor(255, 255, 255, 12)
+LINE_HIGHLIGHT_ERROR_COLOR = QColor(255, 0, 0, 40)
+
+
+class ScriptInputWidget(QPlainTextEdit):
+
+    def __init__(self, editor, tabs=False, parent=None):
+        super(ScriptInputWidget, self).__init__(parent)
+
+        # Setup vars
+        self.editor = editor
+        self.error_line = 0
+        self.show_error = True
+        self.completer = None
+        self.current_completion = None
+        self.completer_showing = False
+        self.show_line_numbers = True
+        self.tabs = tabs
+        self.tab_value = "    "
+        # Font on Mac
+        if sys.platform == "darwin":
+            self.font_size = 10
+            self.font_name = "Menlo"
+            self.font_fallback = "Andale Mono"
+        # Font on Windows
+        else:
+            self.font_size = 9
+            self.font_name = "Consolas"
+            self.font_fallback = "Arial"
+        self.setSizePolicy(PySide.QtGui.QSizePolicy.Expanding, PySide.QtGui.QSizePolicy.Expanding)
+
+        # Setup line numbers
+        self.line_number_area = LineNumberArea(self, parent=self)
+
+        # Set stylesheet - background color and font
+        self.set_font_size()
+
+        # Setup completer
+        self.completer = PySide.QtGui.QCompleter(self)
+        self.completer.setWidget(self)
+        self.completer.setCompletionMode(PySide.QtGui.QCompleter.UnfilteredPopupCompletion)
+        self.completer.setCaseSensitivity(PySide.QtCore.Qt.CaseSensitive)
+        self.completer.setModel(PySide.QtGui.QStringListModel())
+        self.completer.setMaxVisibleItems(12)
+        # Setup connections
+        self.cursorPositionChanged.connect(self.highlightCurrentLine)
+        self.completer.activated.connect(self.insert_completion)
+        self.completer.highlighted.connect(self.completerHighlightChanged)
+        self.blockCountChanged.connect(self.update_line_number_width)
+        self.updateRequest.connect(self.update_line_number_area)
+
+        self.update_line_number_width()
+        self.line_number_area.setVisible(self.show_line_numbers)
+
+    def set_font_size(self):
+        """Updates the size of the font in the editor window."""
+        self.editor.setStyleSheet(
+            Styles.CODE_EDITOR.format(EDITOR_BKGND_COLOR.name(), self.font_size, self.font_name,
+                                      self.font_fallback, TEXT_COLOR.name()))
+        if self.show_line_numbers and self.line_number_area:
+            self.line_number_area.setStyleSheet(
+                Styles.CODE_EDITOR.format(LINE_EDITOR_BKGND_COLOR.name(), self.font_size,
+                                          self.font_name, self.font_fallback, TEXT_COLOR.name()))
+
+    def set_tabs(self, tabs):
+        """Sets the tab type for the editor.
+
+        Args:
+            tabs (bool): If True, editor will use tabs instead of spaces.
+        """
+        self.tabs = tabs
+        self.tab_value = "\t" if self.tabs else "    "
+        # Update the show tabs preference
+        lx.command("user.value", name="pyMop.tabs", value=tabs)
+
+    def line_number_width(self):
+        """Calculates the width of the line number area based on the amount of lines.
+
+        Returns:
+            space (int): The width of the line number area.
+        """
+        if not self.show_line_numbers:
+            return 0
+
+        digits = 1
+        max_num = max(1, self.blockCount())
+        while max_num >= 10:
+            max_num /= 10
+            digits += 1
+
+        space = 5 + self.fontMetrics().width(str(self.font_size)) * digits + 3
+        return space
+
+    def update_line_number_width(self):
+        self.setViewportMargins(self.line_number_width(), 0, 0, 0)
+
+    def update_line_number_area(self, rect, dy):
+        """Updates the line number area if updateRequest is made.
+
+        Args:
+            rect (QRect): The Rectangle that is covering the area.
+            dy (int): The amount of pixels the viewport was scrolled.
+        """
+        if dy:
+            self.line_number_area.scroll(0, dy)
+        else:
+            self.line_number_area.update(0, rect.y(), self.line_number_area.width(), rect.height())
+
+        if rect.contains(self.viewport().rect()):
+            self.update_line_number_width()
+
+    def resizeEvent(self, event):
+        """Override: Resizes the line number area if the main window is updated."""
+        PySide.QtGui.QPlainTextEdit.resizeEvent(self, event)
+        # Get the current size of the window.
+        rect = self.contentsRect()
+        self.line_number_area.setGeometry(
+            PySide.QtCore.QRect(rect.left(), rect.top(), self.line_number_width(), rect.height()))
+
+    def line_number_paint_event(self, event):
+        """Paints the line number area based on the current, error and normal."""
+        painter = QtGui.QPainter(self.line_number_area)
+        width = self.line_number_area.width()
+        height = self.line_number_area.height()
+        block = self.firstVisibleBlock()
+        blockNumber = block.blockNumber()
+        top = int(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
+        bottom = top + int(self.blockBoundingRect(block).height())
+        currentLine = self.document().findBlock(self.textCursor().position()).blockNumber()
+
+        font = painter.font()
+        painter.setPen(self.palette().color(QtGui.QPalette.Text))
+
+        painter.fillRect(0, 0, width, height, QColor(52, 63, 65))
+        while block.isValid() and top <= event.rect().bottom():
+            if block.isVisible() and bottom >= event.rect().top():
+                if blockNumber == currentLine:
+                    painter.setPen(LINE_NUMBER_CURRENT_COLOR)
+                    font.setBold(True)
+                    painter.setFont(font)
+                elif blockNumber == int(self.error_line) - 1:
+                    painter.setPen(LINE_NUMBER_ERROR_COLOR)
+                    font.setBold(True)
+                    painter.setFont(font)
+                else:
+                    painter.setPen(LINE_NUMBER_COLOR)
+                    font.setBold(False)
+                    painter.setFont(font)
+                # Paint the line number
+                number = str(blockNumber + 1)
+                painter.drawText(0, top, width - 3, self.fontMetrics().height(),
+                                 QtCore.Qt.AlignRight, number)
+            # Move to the next block
+            block = block.next()
+            top = bottom
+            bottom = top + int(self.blockBoundingRect(block).height())
+            blockNumber += 1
+
+    def highlightCurrentLine(self):
+        """Override: Formats the properties for the active line."""
+        extra_selections = []
+
+        if self.show_error and not self.isReadOnly():
+            selection = PySide.QtGui.QTextEdit.ExtraSelection()
+
+            selection.format.setBackground(LINE_HIGHLIGHT_COLOR)
+            selection.format.setProperty(PySide.QtGui.QTextFormat.FullWidthSelection, True)
+            selection.cursor = self.textCursor()
+            selection.cursor.clearSelection()
+
+            extra_selections.append(selection)
+
+        self.setExtraSelections(extra_selections)
+
+    def highlightErrorLine(self):
+        """Override: Formats the properties for any error lines."""
+        extra_selections = []
+        if self.show_error and not self.isReadOnly():
+            if self.error_line != 0:
+                selection = QtGui.QTextEdit.ExtraSelection()
+
+                selection.format.setBackground(LINE_HIGHLIGHT_ERROR_COLOR)
+                selection.format.setProperty(QtGui.QTextFormat.OutlinePen,
+                                             QtGui.QPen(PySide.QtGui.QColor(127, 0, 0, 0)))
+                selection.format.setProperty(QtGui.QTextFormat.FullWidthSelection, True)
+
+                pos = self.document().findBlockByLineNumber(int(self.error_line) - 1).position()
+                cursor = self.textCursor()
+                cursor.setPosition(pos)
+
+                selection.cursor = cursor
+                selection.cursor.clearSelection()
+                extra_selections.append(selection)
+
+        self.setExtraSelections(extra_selections)
+
+    def keyPressEvent(self, event):
+        """Get the active key being pressed.
+
+        Args:
+            event (QtCore.QEvent.KeyPress): The keypress event.
+        """
+        if sys.platform == "darwin":
+            ctrl_toggled = ((event.modifiers() & QtCore.Qt.MetaModifier) != 0) or (
+                    (event.modifiers() & QtCore.Qt.ControlModifier) != 0)
+        else:
+            ctrl_toggled = ((event.modifiers() & QtCore.Qt.ControlModifier) != 0)
+
+        alt_toggled = ((event.modifiers() & QtCore.Qt.AltModifier) != 0)
+        shift_toggled = ((event.modifiers() & QtCore.Qt.ShiftModifier) != 0)
+        pressed_key = event.key()
+
+        # Get completer state
+        self.completer_showing = self.completer.popup().isVisible()
+
+        # If the completer is showing
+        if self.completer_showing:
+            caret = self.textCursor()
+            # If we're hitting enter, do completion
+            if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
+                self.insert_completion(self.current_completion)
+                self.current_completion = ""
+                self.completer.popup().hide()
+                self.completer_showing = False
+
+            # If you're hitting right or escape, hide the popup
+            elif pressed_key == QtCore.Qt.Key_Right or pressed_key == QtCore.Qt.Key_Escape:
+                self.completer.popup().hide()
+                self.completer_showing = False
+            # If you hit tab, escape or ctrl-space, hide the completer
+            elif pressed_key == QtCore.Qt.Key_Tab or pressed_key == QtCore.Qt.Key_Escape or \
+                    (ctrl_toggled and pressed_key == QtCore.Qt.Key_Space):
+                self.current_completion = ""
+                self.completer.popup().hide()
+                self.completer_showing = False
+            # If none of the above, update the completion model
+            else:
+                QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                # Edit completion model
+                col_num = caret.columnNumber()
+                pos_num = caret.position()
+                input_text = self.toPlainText()
+                input_text_split = input_text.splitlines()
+                running_length = 0
+                current_line = None
+                for line in input_text_split:
+                    length = len(line)
+                    running_length += length
+                    if running_length >= pos_num:
+                        current_line = line
+                        break
+                    running_length += 1
+                if current_line:
+                    token = current_line.split(" ")[-1]
+                    if "(" in token:
+                        token = token.split("(")[-1]
+                    self.complete_token_under_cursor(token)
+            return
+
+        # Handle tab key, if Shift and TAb are selected, on some systems shows up as 16777218
+        if shift_toggled and pressed_key == QtCore.Qt.Key_Tab or pressed_key == 16777218:
+            self.decrease_indentation_selected()
+            return
+
+        # Add auto indent on enter if ':' is the last character of the previous line
+        if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
+            # If shift is held, execute the selected line only
+            if shift_toggled:
+                return
+            else:
+                QtGui.QPlainTextEdit.keyPressEvent(self, event)
+
+            caret = self.textCursor()
+            caret.movePosition(PySide.QtGui.QTextCursor.Up)
+            previousLine = caret.block().text().rstrip()
+
+            previous_prefix = re.match(r"\s*", previousLine).group()
+            is_tab = "\t" in previous_prefix
+            if is_tab:
+                previous_tab_count = previous_prefix.count("\t")
+            else:
+                previous_tab_count = previous_prefix.count(" ")
+                if previous_tab_count:
+                    previous_tab_count /= 4
+            # insert same amount of tabs to stay in line after hitting enter
+            if not previousLine.endswith(":"):
+                previous_tab_count -= 1
+            # Insert the given amount of tabs
+            if is_tab:
+                self.insertPlainText("\t" * previous_tab_count)
+            else:
+                self.insertPlainText("    " * previous_tab_count)
+            return
+
+        # Add support for increasing/decreasing indentation on selected
+        if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketLeft:
+            self.decrease_indentation_selected()
+            return
+
+        if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketRight:
+            self.increase_indentation_selected()
+            return
+
+        # Add support for commenting out selected code
+        if ctrl_toggled and pressed_key == PySide.QtCore.Qt.Key_Slash:
+            self.comment_selected()
+            return
+
+        # Add support for copy/paste
+        if ctrl_toggled and (pressed_key == QtCore.Qt.Key_V or pressed_key == QtCore.Qt.Key_C):
+            QtGui.QPlainTextEdit.keyPressEvent(self, event)
+            return
+
+        if not ctrl_toggled and not alt_toggled and not shift_toggled and \
+                pressed_key == QtCore.Qt.Key_Tab:
+            # Get text cursor
+            caret = self.textCursor()
+
+            # If there is a selection, increase the indentation and return
+            if caret.hasSelection():
+                self.increase_indentation_selected()
+                return
+
+            # If there's no selection
+            col_num = caret.columnNumber()
+            all_code = self.toPlainText()
+
+            # Make sure we have code in the editor.
+            if len(all_code.split()) > 0:
+                # There is text in the editor
+                current_line = caret.block().text()
+
+                # If you're not at the end of the line just add a tab
+                if col_num < len(current_line):
+                    # If there isn't a ')' directly to the right of the cursor add a tab
+                    if current_line[col_num:col_num + 1] != ')':
+                        self.insertPlainText(self.tab_value)
+                        #QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                        return
+                    # Else show the completer
+                    else:
+                        token = current_line[:col_num].split(" ")[-1]
+                        if "(" in token:
+                            token = token.split("(")[-1]
+                        self.complete_token_under_cursor(token)
+                        return
+
+                # If you are at the end of the line,
+                else:
+                    # If there's nothing to the right of you add a tab
+                    if current_line[col_num - 1:] in ["", "\t", " "]:
+                        self.insertPlainText(self.tab_value)
+                        return
+
+                    # Else update token and show the completer
+                    token = current_line.split(" ")[-1]
+                    if "(" in token:
+                        token = token.split("(")[-1]
+                    self.complete_token_under_cursor(token)
+                    return
+
+            # ...else just add in a tab
+            else:
+                QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                return
+
+        # If we get to here just accept the keypress
+        QtGui.QPlainTextEdit.keyPressEvent(self, event)
+        return
+
+    def comment_selected(self):
+
+        caret = self.textCursor()
+
+        # Get selection stats
+        selection_start = caret.selectionStart()
+        selection_end = caret.selectionEnd()
+
+        # Get selection split to lines
+        if selection_start == selection_end:
+            selected_text = caret.block().text()
+        else:
+            selected_text = caret.selected_text()
+
+        selected_split = selected_text.splitlines()
+        if not selected_split:
+            return
+
+        # Are we commenting/uncommenting
+        if selected_split[0].startswith("#"):
+            mode = "uncommenting"
+        else:
+            mode = "commenting"
+
+        new_lines = []
+        altered_lines_count = 0
+        for line in selected_split:
+            if mode == "commenting":
+                new_lines.append("#" + line)
+                altered_lines_count += 1
+            else:
+                altered_line = line.replace("#", "", 1)
+                altered_lines_count += 1
+                new_lines.append(altered_line)
+
+        # Combine all sections
+        newSelected = "\n".join(new_lines)
+
+        # Replace text
+        if selection_start == selection_end:
+            # Delete current block before inserting
+            caret.select(QtGui.QTextCursor.BlockUnderCursor)
+            caret.insertText("\n" + newSelected)
+        else:
+            caret.insertText(newSelected)
+
+        # If there was no selection, just move the cursor to the start of the line.
+        if selection_start == selection_end:
+            if mode == "commenting":
+                caret.setPosition(selection_start + 1)
+            else:
+                caret.setPosition(selection_start - 1)
+        else:
+            if mode == "commenting":
+                caret.setPosition(selection_start)
+                caret.setPosition(selection_end + altered_lines_count, QtGui.QTextCursor.KeepAnchor)
+            else:
+                caret.setPosition(selection_start)
+                caret.setPosition(selection_end - altered_lines_count, QtGui.QTextCursor.KeepAnchor)
+
+        self.setTextCursor(caret)
+
+        return
+
+    def increase_indentation_selected(self):
+
+        caret = self.textCursor()
+
+        # Get selection stats
+        sel_start = caret.selectionStart()
+        sel_end = caret.selectionEnd()
+
+        # Get selection split to lines
+        selected_text = caret.selected_text()
+        selected_split = selected_text.splitlines()
+
+        # Add tab to start of lines
+        new_lines = []
+        for line in selected_split:
+            new_lines.append(self.tab_value + line)
+
+        # Combine all sections
+        new_selected = "\n".join(new_lines)
+
+        # Replace text
+        caret.insertText(new_selected)
+
+        # Reselect
+        caret.setPosition(sel_start)
+        caret.setPosition(sel_end + (len(selected_split)), PySide.QtGui.QTextCursor.KeepAnchor)
+        self.setTextCursor(caret)
+        return
+
+    def decrease_indentation_selected(self):
+
+        caret = self.textCursor()
+
+        # Get selection stats
+        sel_start = caret.selectionStart()
+        sel_end = caret.selectionEnd()
+
+        # Get selection split to lines
+        if sel_start == sel_end:
+            selected_text = caret.block().text()
+        else:
+            selected_text = caret.selected_text()
+        selected_split = selected_text.splitlines()
+
+        # Remove tab from start of lines
+        new_lines = []
+        altered_lines_count = 0
+        for line in selected_split:
+
+            # If there is a '\t' at the start of the line, remove it
+            if len(line) and line.startswith(self.tab_value):
+                altered_line = line[len(self.tab_value):]
+                altered_lines_count += 1
+                new_lines.append(altered_line)
+            # Else just leave it as it is
+            else:
+                new_lines.append(line)
+
+        # Combine all sections
+        new_selected = "\n".join(new_lines)
+
+        # Replace text
+        if sel_start == sel_end:
+            # Delete current block before inserting
+            caret.select(QtGui.QTextCursor.BlockUnderCursor)
+            caret.insertText("\n" + new_selected)
+            return
+        caret.insertText(new_selected)
+
+        # Reselect
+        caret.setPosition(sel_start)
+        caret.setPosition(sel_end - altered_lines_count, QtGui.QTextCursor.KeepAnchor)
+        self.setTextCursor(caret)
+
+        return
+
+    def completions_for_token(self, token):
+        """Gets a list of modules that a token represents.
+
+        Args:
+            token (str): The token to search with.
+
+        Returns:
+            matchedModules (list): List of found modules.
+        """
+        swap_dict = {"point_obj": "lxu.object.Point.", "poly_obj": "lxu.object.Polygon.",
+                     "map_obj": "lxu.object.MeshMap.", "mesh_obj": "lxu.object.Mesh.",
+                     "point_visitor_obj": "pymop_operator.point_visitor_obj.",
+                     "poly_visitor_obj": "pymop_operator.poly_visitor_obj.",
+                     "map_visitor_obj": "pymop_operator.map_visitor_obj.",
+                     "visitor_obj": "pymop_operator.visitor_obj.",
+                     "mesh_list": "__builtin__.list.", "curve_list": "__builtin__.list.",
+                     "particle_list": "__builtin__.list.", "user_channels": "__builtin__.dict.",
+                     "storage_obj": "lx.object.storage.", "Vector3": "modo.mathutils.Vector3.",
+                     "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
+                     "scene": "lxu.object.Scene.", "mop_matrix": "lx.object.Matrix.",
+                     "mop_item": "lxu.object.Item.", "falloff_list": "__builtin__.list.",
+                     "utils": "pymop.utils.", "MESH_SRV": "lxu.service.Mesh.",
+                     "SCENE_SRV": "lxu.service.Scene."}
+
+        def findModules(module_token):
+            # Make sure we have a string
+            if not isinstance(module_token, str):
+                return []
+            if module_token == "":
+                # if nothing to search for, show everything :)
+                return dict(sys.modules, **globals())
+            else:
+                # Check if search is in modules
+                found_module = sys.modules.get(module_token, [])
+                if not found_module:
+                    # If not found in modules check globals.
+                    found_module = globals().get(module_token, [])
+                return dir(found_module) if found_module else found_module
+
+        # if a tabbed item is predefined swap it out with it's defined class
+        token_split = token.split(".")[0]
+        if token_split in swap_dict:
+            completer_text = token.replace(token_split + ".", swap_dict[token_split])
+        else:
+            completer_text = token
+
+        comp_split = completer_text.split(".")
+        # Get text before last dot
+        module_search = ".".join(comp_split[:-1])
+        # Get text after last dot
+        fragment_search = comp_split[-1] if comp_split[-1] != module_search else ""
+
+        # Get all the modules that match module search string
+        all_modules = findModules(module_search)
+
+        # If no modules found, do a dir
+        if not all_modules:
+            module_split = module_search.split(".")
+            if len(module_split) == 1:
+                matched_modules = []
+            else:
+                try:
+                    trimmed_module_search = '.'.join(module_split[:-1])
+                    module_dir = dir(getattr(sys.modules[trimmed_module_search], module_split[-1]))
+                    matched_modules = [
+                        x for x in module_dir if '__' not in x and x.startswith(fragment_search)]
+                except:
+                    matched_modules = []
+        else:
+            matched_modules = [
+                x for x in all_modules if '__' not in x and x.startswith(fragment_search)]
+
+        # Get the pymop module to search within.
+        mod = sys.modules.get("pymop_operator")
+        # If no modules were found, do a dir on the actual object using eval()
+        if not matched_modules:
+            # If the last character is a question mark, print the help string for this
+            # object to the script history output panel
+            if len(completer_text) > 1:
+                if completer_text.endswith("?") and completer_text[-2] != ")":
+                    completer_text = swap_dict.get(completer_text[:-1], completer_text[:-1])
+                    if completer_text.endswith("."):
+                        completer_text = completer_text[:-1]
+                    module = None
+                    try:
+                        cur_op = mod
+                        # If completer has namespace separation, iterate each ns.
+                        for sub in completer_text.split("."):
+                            cur_op = getattr(cur_op, sub)
+                        module = cur_op
+                    except (AttributeError, SyntaxError):
+                        try:
+                            # If getattr fails, try to just evaluate the text.
+                            module = eval("mod.%s" % completer_text)
+                        except (AttributeError, SyntaxError):
+                            try:
+                                module = eval(completer_text)
+                            except (AttributeError, SyntaxError):
+                                pass
+
+                    if module:
+                        # Get help string
+                        help_string = pydoc.plain(pydoc.render_doc(module))
+                        # display the window
+                        comp_name = "Docstring Viewer: ({})".format(completer_text)
+                        window = PyMopDocstring(docstring=help_string, name=comp_name,
+                                                parent=self.editor)
+                        return []
+
+            # For safety measures, don't evaluate when string contains brackets
+            has_brackets = ")" in module_search or "]" in module_search
+            found_python_object = None
+            if not has_brackets:
+                try:
+                    found_python_object = eval(".".join(("mod", module_search)))
+                except (AttributeError, SyntaxError):
+                    pass
+                if found_python_object:
+                    matched_modules = [x for x in dir(found_python_object) if
+                                       "__" not in x and x.startswith(fragment_search)]
+
+        return matched_modules
+
+    def complete_token_under_cursor(self, token):
+
+        # Clean token
+        token = token.lstrip().rstrip()
+
+        completion_list = self.completions_for_token(token)
+        if not len(completion_list):
+            return
+
+        # Set model for _completer to completion list
+        self.completer.model().setStringList(completion_list)
+
+        # Set the prefix
+        self.completer.setCompletionPrefix(token)
+        column_size = self.completer.popup().sizeHintForColumn(0)
+        scroll_width = self.completer.popup().verticalScrollBar().sizeHint().width()
+
+        # Check if we need to make it visible
+        if self.completer.popup().isVisible():
+            rect = self.cursorRect()
+            rect.setWidth(column_size + scroll_width)
+            self.completer.complete(rect)
+            return
+
+        # Make it visible
+        if len(completion_list) == 1:
+            self.insert_completion(completion_list[0])
+        else:
+            rect = self.cursorRect()
+            rect.setWidth(column_size + scroll_width)
+            self.completer.complete(rect)
+
+        return
+
+    def insert_completion(self, completion):
+        if completion:
+            token = self.completer.completionPrefix()
+            if len(token.split(".")) == 0:
+                token_fragment = token
+            else:
+                token_fragment = token.split(".")[-1]
+
+            text_to_insert = completion[len(token_fragment):]
+            tc = self.textCursor()
+            tc.insertText(text_to_insert)
+        return
+
+    def completerHighlightChanged(self, highlighted):
+        self.current_completion = highlighted
+
+
+class PythonHighlighter(QSyntaxHighlighter):
+    # Syntax highlighter for the Python language.
+    # https://wiki.python.org/moin/PyQt/Python%20syntax%20highlighting
+
+    def __init__(self, document, parent=None):
+        QSyntaxHighlighter.__init__(self, document)
+
+        self.pre_defs = [
+            "point_obj", "poly_obj", "map_obj", "mesh_obj", "mesh_list", "Matrix3", "Matrix4", "lx",
+            "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV",
+            "point_visitor_obj", "poly_visitor_obj", "map_visitor_obj", "visitor_obj", "Vector3",
+            "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lxu", "json",
+            "mop_matrix",
+        ]
+
+        # preDefined Functions
+        self.pre_funk = [
+            "set_storage", "storage_obj", "get_vector_chan", "get_identity", "remap",
+            "invert_xform", "make_transform", "list_to_mat", "quat_slerp", "matrix_to_list",
+            "lerpf", "dir_walk", "get_help", "check_tags", "set_line", "set_tag", "get_tag",
+            "get_mesh", "get_scene_item", "get_selected_mop", "get_channel", "set_channel",
+        ]
+
+        # Built-ins: Get the already defined objects
+        self.built_ins = __builtins__.keys()
+
+        # Python keywords
+        self.keywords = [
+            "and", "assert", "break", "class", "continue", "def", "del", "elif", "else", "except",
+            "exec", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "not",
+            "or", "pass", "print", "raise", "return", "try", "while", "yield", "None", "True",
+            "False",
+        ]
+
+        # Python operators
+        self.operators = [
+            "=",
+            # Comparison
+            "==", "!=", "<", "<=", ">", ">=",
+            # Arithmetic
+            r"\+", "-", r"\*", "/", "//", r"\%", r"\*\*",
+            # In-place
+            r"\+=", "-=", r"\*=", "/=", r"\%=",
+            # Bitwise
+            r"\^", r"\|", r"\&", r"\~", ">>", "<<",
+        ]
+
+        # Python braces
+        self.braces = [
+            r"\{", r"\}", r"\(", r"\)", r"\[", r"\]",
+        ]
+        # tabs and spaces
+        self.white_space = ["\\t", " "]
+
+        # Initialize the rules for coloring
+        self.makeRules()
+
+    def highlightBlock(self, text):
+        """Override: Apply syntax highlighting to the given block of text.
+
+        Args:
+            text (str): TExt from the given block.
+        """
+        self.selected_text = text
+        # Do other syntax formatting
+        for exp, flag, style in self.rules:
+            index = exp.indexIn(text, 0)
+
+            while index >= 0:
+                # We actually want the index of the nth match
+                index = exp.pos(flag)
+                length = len(exp.cap(flag))
+                self.setFormat(index, length, style)
+                index = exp.indexIn(text, index + length)
+
+        self.setCurrentBlockState(0)
+
+        # Do multi-line strings
+        in_multiline = self.match_multiline(text, *self.tri_single)
+        if not in_multiline:
+            in_multiline = self.match_multiline(text, *self.tri_double)
+
+    def format(self, color, style="", name=None):
+        # Return a QTextCharFormat with the given attributes.
+        if name:
+            _color = PySide.QtGui.QColor()
+            _color.setNamedColor(color)
+        else:
+            _color = color
+
+        _format = PySide.QtGui.QTextCharFormat()
+        _format.setForeground(_color)
+        if "bold" in style:
+            _format.setFontWeight(PySide.QtGui.QFont.Bold)
+        if "italic" in style:
+            _format.setFontItalic(True)
+
+        return _format
+
+    def get_user_color(self, color_type):
+        """Gets the color from the user value.
+
+        Args:
+            color_type (str): Keyword of the color to get.
+
+        Returns:
+            (QColor): PySide color of the user value.
+        """
+        cv = lx.eval("user.value {pyMop.%s} ?" % color_type).split(" ")
+        return QColor(*[int(float(c) * 255) for c in cv])
+
+    def getStyles(self):
+        """Formats all user defined colors into self.STYLES."""
+        self.STYLES = {
+            "keyword": self.format(self.get_user_color("keyword"), "bold"),
+            "operator": self.format(self.get_user_color("operator")),
+            "brace": self.format(self.get_user_color("brace")),
+            "def": self.format(self.get_user_color("def"), "bold"),
+            "class": self.format(self.get_user_color("class"), "bold"),
+            "string": self.format(self.get_user_color("string")),
+            "string2": self.format(self.get_user_color("string2")),
+            "comment": self.format(self.get_user_color("comment"), "italic"),
+            "whitespace": self.format(self.get_user_color("whitespace")),
+            "self": self.format(self.get_user_color("self"), "italic"),
+            "predef": self.format(self.get_user_color("predef")),
+            "numbers": self.format(self.get_user_color("numbers"))
+        }
+
+    def makeRules(self):
+        """Compile all the necessary information to search for text to highlight."""
+        # Initialize Colors
+        self.getStyles()
+
+        # Multi-line strings (expression, flag, style)
+        self.tri_single = (QRegExp("'''"), 1, self.STYLES["string2"])
+        self.tri_double = (QRegExp('"""'), 2, self.STYLES["string2"])
+
+        rules = []
+
+        # Keyword, operator, and brace rules
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["keyword"]) for w in self.keywords]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["predef"]) for w in self.pre_defs]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.pre_funk]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.built_ins]
+        rules += [(r"%s" % o, 0, self.STYLES["operator"]) for o in self.operators]
+        rules += [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.white_space]
+        rules += [(r"%s" % b, 0, self.STYLES["brace"]) for b in self.braces]
+
+        # All other rules
+        rules += [
+            # 'self'
+            (r"\bself\b", 0, self.STYLES["self"]),
+
+            # Double-quoted string, possibly containing escape sequences
+            (r'"[^"\\]*(\\.[^"\\]*)*"', 0, self.STYLES["string"]),
+            # Single-quoted string, possibly containing escape sequences
+            (r"'[^'\\]*(\\.[^'\\]*)*'", 0, self.STYLES["string"]),
+
+            # 'def' followed by an identifier
+            (r"\bdef\b\s*(\w+)", 1, self.STYLES["def"]),
+            # 'class' followed by an identifier
+            (r"\bclass\b\s*(\w+)", 1, self.STYLES["class"]),
+
+            # From '#' until a newline
+            (r"#[^\n]*", 0, self.STYLES["comment"]),
+
+            # Numeric literals
+            (r"\b[+-]?[0-9]+[lL]?\b", 0, self.STYLES["numbers"]),
+            (r"\b[+-]?0[xX][0-9A-Fa-f]+[lL]?\b", 0, self.STYLES["numbers"]),
+            (r"\b[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b", 0, self.STYLES["numbers"]),
+        ]
+
+        # Build a QRegExp for each pattern
+        self.rules = [(QRegExp(pat), index, fmt) for (pat, index, fmt) in rules]
+
+    def match_multiline(self, text, delimiter, in_state, style):
+        """Do highlighting of multi-line strings.
+
+        Notes:
+            ``delimiter`` should be a ``QRegExp`` for triple-single-quotes or triple-double-quotes,
+            and ``in_state`` should be a unique integer to represent the corresponding state changes
+            when inside those strings. Returns True if we're still inside a multi-line string when
+            this function is finished.
+        """
+        # If inside triple-single quotes, start at 0
+        if self.previousBlockState() == in_state:
+            start = 0
+            add = 0
+        # Otherwise, look for the delimiter on this line
+        else:
+            start = delimiter.indexIn(text)
+            # Move past this match
+            add = delimiter.matchedLength()
+
+        # As long as there's a delimiter match on this line...
+        while start >= 0:
+            # Look for the ending delimiter
+            end = delimiter.indexIn(text, start + add)
+            # Ending delimiter on this line?
+            if end >= add:
+                length = end - start + add + delimiter.matchedLength()
+                self.setCurrentBlockState(0)
+            # No; multi-line string
+            else:
+                self.setCurrentBlockState(in_state)
+                length = len(text) - start + add
+            # Apply formatting
+            self.setFormat(start, length, style)
+            # Look for the next match
+            start = delimiter.indexIn(text, start + length)
+
+        # Return True if still inside a multi-line string, False otherwise
+        if self.currentBlockState() == in_state:
+            return True
+        else:
+            return False
+
+
+class PyMopDocstring(QtGui.QMainWindow):
+
+    def __init__(self, docstring, name=None, parent=None):
+        super(PyMopDocstring, self).__init__(parent)
+        self.window().setAttribute(Qt.WA_DeleteOnClose, True)
+        if sys.platform == "darwin":
+            # Make the window stay on top (only needed on mac)
+            self.setWindowFlags(self.windowFlags() | Qt.Tool)
+        # Create new window to display the docstring.
+        docstring_edit = QtGui.QPlainTextEdit()
+        docstring_edit.setPlainText(docstring)
+        self.setCentralWidget(docstring_edit)
+        if name:
+            self.setWindowTitle(name)
+        self.show()
+
+
+# line Numbers
+class LineNumberArea(PySide.QtGui.QWidget):
+    def __init__(self, script_input_widget, parent=None):
+        super(LineNumberArea, self).__init__(parent)
+
+        self._scriptInputWidget = script_input_widget
+        self.setStyleSheet("text-align: center; "
+                           "background-color: %s;" % LINE_EDITOR_BKGND_COLOR)
+
+    def sizeHint(self):
+        return PySide.QtCore.QSize(self._scriptInputWidget.line_number_width(), 0)
+
+    def paintEvent(self, event):
+        self._scriptInputWidget.line_number_paint_event(event)
+        return

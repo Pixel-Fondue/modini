@@ -1,0 +1,152 @@
+{
+    "channels": {
+        "InstantMeshLocation": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Instant Mesh Location",
+            "type_name": "string",
+            "value": "/Users/UserName/Path/to/Instant Meshes",
+            "mode": "scalar",
+            "type": 4
+        },
+        "vertCount": {
+            "index": 6,
+            "mode_id": 0,
+            "name": "Vertex Count",
+            "type_name": "integer",
+            "value": 500,
+            "mode": "scalar",
+            "type": 1
+        },
+        "CreaseAngle": {
+            "index": 7,
+            "mode_id": 0,
+            "name": "Crease Angle",
+            "type_name": "float",
+            "value": 0.10000000149011612,
+            "mode": "scalar",
+            "type": 2
+        },
+        "QuadDominant": {
+            "index": 8,
+            "mode_id": 0,
+            "name": "Quad Dominant",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        },
+        "Boundaries": {
+            "index": 9,
+            "mode_id": 0,
+            "name": "Boundaries",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        },
+        "FlipPoly": {
+            "index": 10,
+            "mode_id": 0,
+            "name": "Flip Poly",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        },
+        "SDS": {
+            "index": 11,
+            "mode_id": 0,
+            "name": "SDS",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        },
+        "SmoothIterations": {
+            "index": 12,
+            "mode_id": 0,
+            "name": "Smooth Iterations",
+            "type_name": "integer",
+            "value": 2,
+            "mode": "scalar",
+            "type": 1
+        },
+        "AdvancedSettings": {
+            "index": 13,
+            "mode_id": 0,
+            "name": "Advanced Settings",
+            "type_name": "divider",
+            "value": null,
+            "mode": "scalar",
+            "type": 5
+        },
+        "Deterministic": {
+            "index": 14,
+            "mode_id": 0,
+            "name": "Deterministic",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        },
+        "Intrinsic": {
+            "index": 15,
+            "mode_id": 0,
+            "name": "Intrinsic",
+            "type_name": "boolean",
+            "value": 0,
+            "mode": "scalar",
+            "type": 1
+        },
+        "HideDialog": {
+            "index": 16,
+            "mode_id": 0,
+            "name": "Hide Dialog",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        },
+        "UseRoSy": {
+            "index": 17,
+            "mode_id": 0,
+            "name": "Use RoSy",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        },
+        "RoSy": {
+            "index": 18,
+            "mode_id": 0,
+            "name": "RoSy",
+            "type_name": "integer",
+            "value": 4,
+            "mode": "scalar",
+            "type": 1
+        },
+        "PoSy": {
+            "index": 19,
+            "mode_id": 0,
+            "name": "PoSy",
+            "type_name": "integer",
+            "value": 4,
+            "mode": "scalar",
+            "type": 1
+        },
+        "RoSyValues": {
+            "index": 20,
+            "mode_id": 0,
+            "name": "RoSy Values",
+            "type_name": "string",
+            "value": "6x6 Tri : 2x4 Quad : 4x4 Quad",
+            "mode": "scalar",
+            "type": 4
+        }
+    },
+    "message": "This preset requires Instant Meshes to be installed on your machine\nPlease paste the path into the channel: \"Instant Mesh Location\"",
+    "notes": "",
+    "modo": "14.1v1",
+    "version": "2.0"
+}

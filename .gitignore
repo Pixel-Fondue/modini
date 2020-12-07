@@ -1,2 +1,8 @@
 # IDE Specific
 .idea
+.DS_Store
+
+# Build specific
+build
+
+*.pyc

@@ -1,0 +1,44 @@
+{
+    "channels": {
+        "vert_a": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Vert A",
+            "type_name": "integer",
+            "value": 226,
+            "mode": "scalar",
+            "type": 1
+        },
+        "vert_b": {
+            "index": 6,
+            "mode_id": 0,
+            "name": "Vert B",
+            "type_name": "integer",
+            "value": 224,
+            "mode": "scalar",
+            "type": 1
+        },
+        "vert_c": {
+            "index": 7,
+            "mode_id": 0,
+            "name": "Vert C",
+            "type_name": "integer",
+            "value": 238,
+            "mode": "scalar",
+            "type": 1
+        },
+        "flip": {
+            "index": 8,
+            "mode_id": 0,
+            "name": "Flip",
+            "type_name": "boolean",
+            "value": 0,
+            "mode": "scalar",
+            "type": 1
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "13.2v1",
+    "version": "2.0"
+}

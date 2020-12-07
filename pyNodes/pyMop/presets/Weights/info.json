@@ -1,0 +1,109 @@
+{
+    "channels": {
+        "pointPos": {
+            "channels": {
+                "pointPos.X": {
+                    "index": 5,
+                    "mode_id": 2,
+                    "name": "pointPos",
+                    "type_name": "float",
+                    "value": 0.0,
+                    "mode": "vecXYZ",
+                    "type": 2
+                },
+                "pointPos.Y": {
+                    "index": 6,
+                    "mode_id": 2,
+                    "name": "pointPos",
+                    "type_name": "float",
+                    "value": 0.36000001430511475,
+                    "mode": "vecXYZ",
+                    "type": 2
+                },
+                "pointPos.Z": {
+                    "index": 7,
+                    "mode_id": 2,
+                    "name": "pointPos",
+                    "type_name": "float",
+                    "value": -0.5400000214576721,
+                    "mode": "vecXYZ",
+                    "type": 2
+                }
+            },
+            "type": 2,
+            "name": "pointPos",
+            "mode": "vecXYZ"
+        },
+        "colorA": {
+            "channels": {
+                "colorA.G": {
+                    "index": 9,
+                    "mode_id": 3,
+                    "name": "colorA",
+                    "type_name": "color1",
+                    "value": 0.11043235659599304,
+                    "mode": "vecRGB",
+                    "type": 2
+                },
+                "colorA.B": {
+                    "index": 10,
+                    "mode_id": 3,
+                    "name": "colorA",
+                    "type_name": "color1",
+                    "value": 0.9600967168807983,
+                    "mode": "vecRGB",
+                    "type": 2
+                },
+                "colorA.R": {
+                    "index": 8,
+                    "mode_id": 3,
+                    "name": "colorA",
+                    "type_name": "color1",
+                    "value": 0.0022876812145113945,
+                    "mode": "vecRGB",
+                    "type": 2
+                }
+            },
+            "type": 2,
+            "name": "colorA",
+            "mode": "vecRGB"
+        },
+        "colorB": {
+            "channels": {
+                "colorB.R": {
+                    "index": 11,
+                    "mode_id": 3,
+                    "name": "colorB",
+                    "type_name": "color1",
+                    "value": 0.0,
+                    "mode": "vecRGB",
+                    "type": 2
+                },
+                "colorB.G": {
+                    "index": 12,
+                    "mode_id": 3,
+                    "name": "colorB",
+                    "type_name": "color1",
+                    "value": 1.0,
+                    "mode": "vecRGB",
+                    "type": 2
+                },
+                "colorB.B": {
+                    "index": 13,
+                    "mode_id": 3,
+                    "name": "colorB",
+                    "type_name": "color1",
+                    "value": 0.07134142518043518,
+                    "mode": "vecRGB",
+                    "type": 2
+                }
+            },
+            "type": 2,
+            "name": "colorB",
+            "mode": "vecRGB"
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "13.2v1"
+}

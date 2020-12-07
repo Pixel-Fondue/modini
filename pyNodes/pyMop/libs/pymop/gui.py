@@ -1,0 +1,764 @@
+#!/usr/bin/env python
+from zipfile import ZipFile, ZIP_DEFLATED
+from collections import OrderedDict
+import json
+import sys
+import os
+import lx
+import lxu
+import modo
+from PySide import QtGui
+from PySide import QtCore
+from PySide.QtCore import Qt
+
+from pymop.preferences import Styles
+from pymop import utils
+from editor import ScriptInputWidget, PythonHighlighter
+
+PLATFORM = sys.platform
+SERVER_NAME = "PythonMeshOpEditor"
+
+# Store the PySide application for later
+utils.QT_APP = QtGui.QApplication.instance()  # type: QtGui.QApplication
+
+
+def get_main_window():
+    """Hacky method to loop over all QT windows and pick the main window to set as a parent.
+
+    Notes:
+        We should only need to do this once since the main window will never change. In this case we
+        can store Modo's main window and then call it later.
+
+    Returns:
+        top (QMainWindow): MODO's core window
+    """
+    # If we already have the main window, just return it.
+    if utils.MODO_MAIN:
+        return utils.MODO_MAIN
+
+    # Iterate over each top level widget and return the one that matches Modo's main window title.
+    for top in utils.QT_APP.topLevelWidgets():
+        # Double check to make sure there is no parent.
+        if top.parentWidget() is None:
+            # Get the windows title to compare against.
+            if '- modo' in top.windowTitle().lower():
+                # High chance this is the main Modo window so lets set the lx module and return it.
+                utils.MODO_MAIN = top
+                return utils.MODO_MAIN
+
+
+def get_editor_window(name, ident=None, doc=False):
+    """Method to get the editor window by name.
+
+    Args:
+        name (str): The name of the window to get.
+        ident (str): The ident of the item the editor belongs to.
+        doc (bool): If true, gets the documents
+
+    Returns:
+        (PyMopEditorGUI): The Editor window.
+    """
+    editor = utils.MODO_MAIN.findChild(QtGui.QMainWindow, ident) if ident else None
+    if editor and not doc:
+        # If we just want the window that just got found.
+        return editor
+    if not editor:
+        for top in utils.QT_APP.topLevelWidgets():
+            if top.windowTitle() == "PyMOp Editor: " + name:
+                if doc:
+                    # If we want to find the code document, search for it.
+                    child = top.findChild(QtGui.QPlainTextEdit, "code_editor")
+                    if child:
+                        return child
+                else:
+                    return top
+
+
+def set_editor_error(name, line):
+    """Method to set the line error of the given editor.
+
+    Args:
+        name (str): Name of the editor to set.
+        line (int): Line number to set error on.
+    """
+    editor = get_editor_window(name, doc=True)
+    if editor and line:
+        editor.error_line = int(line)
+        editor.highlightErrorLine()
+
+
+def close_all_windows():
+    # Loop over all windows
+    for top in utils.QT_APP.topLevelWidgets():  # type: QtGui.QMainWindow
+        if top.windowTitle().startswith("PyMOp Editor"):
+            # Close the window
+            print("closing pymop window:", top.windowTitle())
+            top.close()
+
+
+class PyMopHelpGUI(QtGui.QMainWindow):
+    """ The help window that will open when the user selects Help>Syntax in the menubar of the
+        editor window.
+    """
+
+    def __init__(self, parent=None):
+        super(PyMopHelpGUI, self).__init__(parent)
+        self.help_text = ""
+
+        editor_base = QtGui.QWidget()
+        self.setWindowTitle("PyMOp Help")
+        if sys.platform == "darwin":
+            # Make the window stay on top (only needed on mac)
+            self.setWindowFlags(self.windowFlags() | Qt.Tool)
+        self.setCentralWidget(editor_base)
+        editor_layout = QtGui.QVBoxLayout()
+        editor_layout.setContentsMargins(4, 4, 4, 4)
+        editor_layout.setSpacing(2)
+
+        # Make input widget and set focus
+        self.text_edit = QtGui.QPlainTextEdit()
+        self.text_edit.setSizePolicy(QtGui.QSizePolicy.Expanding,
+                                     QtGui.QSizePolicy.Expanding)
+        self.text_edit.setTabStopWidth(28)
+        self.text_edit.setUndoRedoEnabled(True)
+        self.text_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.text_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.text_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)  # WordWrap
+        self.text_document = self.text_edit.document()
+        self.text_edit.setStyleSheet(Styles.SYNTAX_EDITOR)
+        self.text_edit.setReadOnly(True)
+
+        self.get_help()
+        self.text_document.setPlainText(self.help_text)
+
+        self.highlighter_input = PythonHighlighter(self.text_document, parent=self.text_edit)
+
+        editor_layout.addWidget(self.text_edit)
+        editor_base.setLayout(editor_layout)
+
+        # Move to top
+        self.text_edit.moveCursor(QtGui.QTextCursor.End)
+        cursor = QtGui.QTextCursor(self.text_edit.document().findBlockByLineNumber(0))
+        self.text_edit.setTextCursor(cursor)
+        self.text_edit.moveCursor(QtGui.QTextCursor.Start)
+
+        self.move(500, 200)
+        self.resize(500, 500)
+
+        self.show()
+
+    def get_help(self):
+        """ Method to get and read the help file."""
+        self.help_text = utils.get_help()
+
+
+class PyMopEditorGUI(QtGui.QMainWindow):
+    """ The main window of the PyMop editor. """
+
+    def __init__(self, mop_item, parent=None, ident=None):
+        """ Initialization of the Main window.
+
+        Args:
+            mop_item (lxu.object.Item): The item who's script we are editing.
+            parent (QWidget): The parent window to make sure the window stays up front.
+        """
+        super(PyMopEditorGUI, self).__init__(parent)
+        self.parent = parent
+        # If we are passing in an ident, Tag the window.
+        if ident:
+            self.setObjectName(ident)
+        # Setup window info
+        self.setWindowTitle("PyMOp Editor: {}".format(mop_item.UniqueName()))
+        self.window().setAttribute(Qt.WA_DeleteOnClose, True)
+        if sys.platform == "darwin":
+            # Make the window stay on top (only needed on mac)
+            self.setWindowFlags(self.windowFlags() | Qt.Tool)
+
+        # Get folders
+        py_mop_file = os.path.abspath(__file__)
+        self.preset_folder = utils.dir_walk(py_mop_file, 2, "presets")
+        self.icon_folder = utils.dir_walk(py_mop_file, 2, "icons")
+        # Initialize self attributes
+        self.current_status = None
+        self.preset_list = None
+        self.menu_bar = None
+        self.menu_file = None
+        self.menu_edit = None
+        self.menu_preset = None
+        self.menu_help = None
+        self.menu_file_export = None
+        self.menu_file_save = None
+        self.action_line_wrap = None
+        self.action_whitespace = None
+        self.action_use_tabs = None
+        self.init_text = """# python"""
+        self.code = self.init_text
+        self.mop_item = mop_item  # type: lxu.object.Item
+
+        # Check to see if the tags exist on the node
+        utils.check_tags(self.mop_item)
+
+        # Get the command from the DESC tag
+        self.info = utils.get_tag(self.mop_item, "DESC")
+        cmd = utils.get_channel(self.mop_item, "code")
+        # Get the line from the ERRORS dict.
+        error_line = utils.ERRORS.get(self.mop_item.Ident(), 0)
+        # Set the error line of the editor from the ERRO tag
+        self.error_tag_line = int(error_line)
+
+        # We Want to color the UI based off of the test being changed, saved or the same as.
+        # This will tell us if the text is the same as when it was opened.
+        self.has_init_text = False
+
+        # If we got a command from the tag, lets set the text to the code and set the outline or the
+        # editor to be saved.
+        if cmd:
+            self.code = cmd
+            self.init_text = cmd
+            self.has_init_text = False
+        else:
+            self.has_init_text = True
+
+        editor_base = QtGui.QWidget()
+        self.setCentralWidget(editor_base)
+        editor_layout = QtGui.QVBoxLayout()
+        editor_layout.setContentsMargins(2, 0, 2, 2)
+        editor_layout.setSpacing(2)
+        editor_base.setLayout(editor_layout)
+
+        # Setup Tab widget
+        self.tabs = QtGui.QTabWidget()
+        editor_layout.addWidget(self.tabs)
+
+        # Build editor and syntax tabs
+        self.build_editors()
+
+        # Assign the code editor a tab
+        self.tabs.addTab(self.code_edit, "Python Code")
+        self.tabs.addTab(self.note_edit, "Notes")
+        self.tabs.addTab(self.info_edit, "Operator Info")
+        self.tabs.addTab(self.syntax_edit, "Syntax Help")
+
+        # Widget for user input
+        self.input_widget = QtGui.QWidget()
+
+        # Make sure scrolling is not at the bottom
+        self.code_edit.moveCursor(QtGui.QTextCursor.End)
+        cursor = QtGui.QTextCursor(self.code_edit.document().findBlockByLineNumber(0))
+        self.code_edit.setTextCursor(cursor)
+        self.code_edit.moveCursor(QtGui.QTextCursor.Start)
+
+        self.syntax_edit.moveCursor(QtGui.QTextCursor.Start)
+
+        # Add save button to bottom
+        self.save_button = QtGui.QPushButton("Save Code")
+        self.save_button.setMinimumHeight(22)
+        editor_layout.addWidget(self.save_button)
+        self.save_button.clicked.connect(lambda: self.save_code())
+
+        # Generate the Menu
+        self.build_menu()
+
+        # Position window
+        self.move(500, 200)
+        self.resize(500, 500)
+
+        # Display the window
+        self.show()
+
+    def get_presets(self):
+        """ Method the get a list of all presets in the preset folder."""
+        # return the directories in the presets folder
+        if os.path.isdir(self.preset_folder):
+            ex_dir_list = os.listdir(self.preset_folder)
+            # Check to see if preset is a directory
+            self.preset_list = [
+                x for x in ex_dir_list if (os.path.isdir(os.path.join(self.preset_folder, x)))]
+
+    @staticmethod
+    def _print(test_edit):
+        """ Method to print the code from the QPlainTextEdit widget.
+
+        Args:
+            test_edit (QPlainTextEdit): The widget to dump text from.
+        """
+        print(repr(test_edit.toPlainText()))
+
+    def set_status(self, status):
+        if status == "modified" and self.current_status != "modified":
+            self.code_edit.setProperty("code", "modified")
+        elif status == "saved" and self.current_status != "saved":
+            self.code_edit.setProperty("code", "saved")
+        elif status == "load" and self.current_status != "load":
+            self.code_edit.setProperty("code", "load")
+
+        # Update is necessary
+        if status != self.current_status:
+            self.code_edit.setStyle(self.code_edit.style())
+
+        self.current_status = status
+
+    def clearText(self):
+        """ Method to clear the text out of the TextDocument."""
+        self.code_document.setPlainText("")
+
+    def show_syntax_window(self):
+        """ Method to open the Help window."""
+        PyMopHelpGUI(parent=self)
+
+    def changed_text(self):
+        """ Method to update the outline of the TextDocument to show if the document has been
+            edited since the last save.
+        """
+        if self.has_init_text:
+            if self.code_document.toPlainText() == self.init_text:
+                self.set_status("load")
+            else:
+                self.set_status("modified")
+        else:
+            self.set_status("saved")
+            self.has_init_text = True
+        self.update()
+
+    def set_line_wrap(self):
+        """ Method to toggle Word wrap on the TextDocument."""
+        checked = self.action_line_wrap.isChecked()
+        if checked:
+            self.code_edit.setWordWrapMode(QtGui.QTextOption.WordWrap)
+        else:
+            self.code_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
+        # Update the line wrap preference
+        lx.command("user.value", name="pyMop.wrap", value=checked)
+
+    def show_tabs_spaces(self):
+        """ Method to toggle the visibility of tabs and spaces."""
+        # Get the current document options
+        option = self.code_document.defaultTextOption()
+        checked = self.action_whitespace.isChecked()
+        if checked:
+            # Add tabs flag to existing flags
+            option.setFlags(option.flags() | QtGui.QTextOption.ShowTabsAndSpaces)
+            self.code_document.setDefaultTextOption(option)
+        else:
+            # remove tabs flag from existing flags using & ~
+            option.setFlags(option.flags() & ~QtGui.QTextOption.ShowTabsAndSpaces)
+            self.code_document.setDefaultTextOption(option)
+        # Update the whitespace preference
+        lx.command("user.value", name="pyMop.show_whitespace", value=checked)
+
+    @staticmethod
+    def update_py_mop():
+        """ Method to force an update to all pyMop items."""
+        scene = modo.Scene()
+        # scene.EvalModReset('modini.pyMeshOp')
+        scene.EvalModInvalidate("modini.pyMeshOp")
+
+    @staticmethod
+    def make_index(folder, files, message):
+        """ Method to generate the body of an index.xml for packaging preset files.
+
+        Args:
+            folder (str): The name of the folder.
+            files (list(str)): List of files in the folder.
+            message (str): The message to display to the user after installing the lpk.
+
+        Returns:
+            xml (str): the generated index.xml template.
+        """
+        # Header
+        xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+        # Modo 10+
+        xml += "\n<package version=\"1000\">"
+        # No need to restart
+        xml += "\n\t<kit name=\"pythonMeshOp\" restart=\"NO\">"
+        # For each file add target
+        for file_name in files:
+            xml += ("\n\t\t<source target=\"pythonMeshOp/presets/%s/%s\">%s</source>" % (
+                folder, file_name, file_name))
+        xml += ("\n\t</kit>\n\t<message button=\"Help\">%s</message>\n</package>" % message)
+        # Return Text
+        return xml
+
+    def export_package(self, export_type="code"):
+        """ Method to export an preset as a .lxp file.
+
+        Args:
+            export_type (str): The type of export to do (code, preset).
+        """
+        if export_type == "preset":
+            # Export an existing preset directory.
+            presets = os.listdir(self.preset_folder)
+            # Ask the user where the preset files are
+            sel_preset, ok_to_save = QtGui.QInputDialog.getItem(
+                self.input_widget, "Export Preset", "Select Preset", presets, editable=False)
+            if ok_to_save:
+                # If the user has selected an preset, ask where to save the .lpk file.
+                lpk_path = modo.dialogs.customFile(
+                    "fileSave", "Export PyMop Package", ("Package", "Zip"),
+                    ("Package File", "Zip File"), ext=("lpk", "zip"))
+                if lpk_path:
+                    # If the user has chosen an export path, lets generate the lpk
+                    pre_files_list = []
+                    pre_file_app = pre_files_list.append
+                    pre_file_paths = []
+                    pre_file_paths_app = pre_file_paths.append
+
+                    pre_directory = os.path.join(self.preset_folder, sel_preset)
+                    pre_sep = os.path.join("presets", sel_preset) + os.path.sep
+
+                    # Get All Files/Folders in preset
+                    for pre_root, pre_dirs, pre_files in os.walk(pre_directory):
+                        for name in pre_files:
+                            name_path = os.path.join(pre_root, name)
+                            pre_file_paths_app(name_path)
+                            # Add file and replace any \ characters with / for index.xml format.
+                            pre_file_app(name_path.split(pre_sep)[1].replace("\\", "/"))
+
+                    # Generate Index Data
+                    install_msg = "Package will be available after you re-open the pyMop Editor."
+                    index_data = self.make_index(sel_preset, pre_files_list, install_msg)
+
+                    # Since an lpk file is just a zip file containing all files and an index.xml
+                    # file. We will write our files directly to a zip file.
+                    with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
+                        # Write out the index.xml file so that the lpk knows how to unpack
+                        lpk.writestr("index.xml", index_data)
+                        # Iterate over each file that was in the preset directory and write it into
+                        # the zip file.
+                        for index_id, pre_file in enumerate(pre_file_paths):
+                            lpk.write(pre_file, pre_files_list[index_id])
+
+        else:
+            # If the user has selected an preset, ask where to save the .lpk file.
+            lpk_path = modo.dialogs.customFile(
+                "fileSave", "Export PyMop Package", ("Package", "Zip"),
+                ("Package File", "Zip File"), ext=("lpk", "zip"))
+            if lpk_path:
+                lpk_file = os.path.basename(lpk_path)
+                lpk_name = os.path.splitext(lpk_file)[0]
+                lpk_code = lpk_name + ".py"
+                lpk_info = "info.json"
+                lpk_scene = lpk_name + ".lxo"
+                lpk_dir = os.path.dirname(lpk_file)
+                lpk_files = [lpk_code]
+
+                install_msg = "Package will be available after you re-open the pyMop Editor."
+
+                if export_type == "scene":
+                    # Save Scene into temp location
+                    scene_file = os.path.join(lpk_dir, lpk_scene)
+                    lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
+                    lpk_files.append(lpk_scene)
+
+                # Generate Index Data
+                index_data = self.make_index(lpk_name, lpk_files, install_msg)
+
+                # Since an lpk file is just a zip file containing all files and an index.xml
+                # file. We will write our files directly to a zip file.
+                with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
+                    # Write out the index.xml file so that the lpk knows how to unpack.
+                    lpk.writestr("index.xml", index_data)
+                    # Write out the code into a .py file.
+                    lpk.writestr(lpk_code, self.code_document.toPlainText())
+                    # Write out the operator info into a .json file.
+                    lpk.writestr(lpk_info, utils.get_info(self.mop_item))
+                    if export_type == "scene":
+                        # Write out the scene file.
+                        lpk.write(scene_file, lpk_scene)
+                    # Delete Temp Scene File
+                    os.remove(scene_file)
+
+    def save_preset(self, save_type="code"):
+        """ Method to save an preset to your presets directory.
+
+        Args:
+            save_type (str): The type of save to do (code, scene).
+        """
+        # get user input
+        name, ok_to_save = QtGui.QInputDialog.getText(
+            self.input_widget, "Save Preset", "Preset Name:")
+        # If the user has given a name to save the preset as
+        if ok_to_save:
+            # Get Code from document
+            code = self.code_document.toPlainText()
+            preset_dir = os.path.join(self.preset_folder, name)
+
+            # Check to see if the directory exists and make it if it doesnt.
+            preset_exists = os.path.exists(preset_dir)
+            if not preset_exists:
+                os.makedirs(preset_dir)
+
+            # Save Code: Code is saved for all items
+            code_file = os.path.join(preset_dir, name + ".py")
+            with open(code_file, "w") as preset_code:
+                preset_code.write(code)
+            # Save channel
+            operator_info = utils.get_info(self.mop_item)
+            json_file = os.path.join(preset_dir, "info.json")
+            with open(json_file, "w") as preset_info:
+                preset_info.write(operator_info)
+
+            if save_type == "scene":
+                # Save Scene as lxo
+                scene_file = os.path.join(preset_dir, name + ".lxo")
+                lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
+
+    def load_preset(self, preset_file, load_type="code"):
+        """ Method to load an preset into your current editor or scene.
+
+        Args:
+            preset_file (str): The name of the preset to load.
+            load_type (str): The type of save to do (code, scene).
+        """
+
+        # Get file path of the preset
+        info_file = utils.dir_walk(preset_file, 0, "info.json")
+        save = "No"
+
+        if load_type == "code" and os.path.exists(preset_file):
+            # read in code data
+            with open(preset_file, "r") as ex_file:
+                preset_code = ex_file.read()
+            # Set the data into the editor
+            self.code_document.setPlainText(preset_code)
+            # read in json data
+            if os.path.exists(info_file):
+                with open(info_file, "r") as data_file:
+                    preset_info = json.load(data_file, object_pairs_hook=OrderedDict)
+                save = utils.apply_preset(self.mop_item, preset_info)
+            # Update ui to save text and update the channels
+            self.update_py_mop()
+            if save == "yes":
+                # Save the code if the user selects yes
+                self.save_code()
+        elif load_type == "scene":
+            # Open the preset scene
+            lx.command("scene.open", filename=preset_file, mode="normal")
+
+    def save_code(self):
+        """ Method to save the code and notes onto the pyMop item.
+        """
+        # Store the current python code
+        utils.set_channel(self.mop_item, "code", self.code_document.toPlainText())
+        # Store the current notes into the description tag.
+        utils.set_tag(self.mop_item, "DESC", self.note_document.toPlainText())
+        # Set the outline of the editor to show the code is saved.
+        self.set_status("saved")
+
+    def build_editors(self):
+        # Build Code editor
+        self.code_edit = ScriptInputWidget(self, parent=self, tabs=False)
+        self.code_edit.setObjectName("code_editor")
+        self.code_edit.setTabStopWidth(28)
+        self.code_edit.setUndoRedoEnabled(True)
+        self.code_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.code_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.code_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
+        self.code_edit.setStyleSheet(Styles.PYMOP_WINDOW)
+        self.code_document = self.code_edit.document()
+        # Set the code into the editor
+        self.code_document.setPlainText(self.code)
+        self.code_edit.error_line = self.error_tag_line
+        # Setup syntax highlighting.
+        self.highlighter_input = PythonHighlighter(self.code_document, parent=self.code_edit)
+        self.code_edit.highlightErrorLine()
+
+        # Build Notes
+        self.note_edit = QtGui.QPlainTextEdit()
+        self.note_edit.setObjectName("note_editor")
+        self.note_edit.setTabStopWidth(28)
+        self.note_edit.setUndoRedoEnabled(True)
+        self.note_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.note_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.note_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)
+        self.note_edit.setStyleSheet(Styles.PYMOP_WINDOW)
+        self.note_document = self.note_edit.document()
+        # Set the code into the editor
+        self.note_document.setPlainText(self.info)
+
+        # Build Syntax Tab
+        self.syntax_edit = QtGui.QPlainTextEdit()
+        self.syntax_edit.setObjectName("syntax_editor")
+        self.syntax_edit.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Expanding)
+        self.syntax_edit.setTabStopWidth(28)
+        self.syntax_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.syntax_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.syntax_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)  # WordWrap
+        self.syntax_document = self.syntax_edit.document()
+        self.syntax_edit.setStyleSheet(Styles.SYNTAX_EDITOR)
+        self.syntax_edit.setReadOnly(True)
+        # Add help text
+        self.syntax_document.setPlainText(utils.get_help(utils.HELP_TEXT))
+        self.highlighter_syntax = PythonHighlighter(self.syntax_document, parent=self.syntax_edit)
+
+        # build Info Tab
+        self.info_edit = QtGui.QPlainTextEdit()
+        self.info_edit.setObjectName("info_editor")
+        self.info_edit.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Expanding)
+        self.info_edit.setTabStopWidth(28)
+        self.info_edit.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.info_edit.setFocus(QtCore.Qt.OtherFocusReason)
+        self.info_edit.setWordWrapMode(QtGui.QTextOption.NoWrap)  # WordWrap
+        self.info_document = self.info_edit.document()
+        self.info_edit.setStyleSheet(Styles.SYNTAX_EDITOR)
+        self.info_edit.setReadOnly(True)
+        # Add help text
+        self.info_document.setPlainText(utils.get_info(self.mop_item))
+        self.highlighter_info = PythonHighlighter(self.info_document, parent=self.info_edit)
+
+    def build_menu(self):
+        """ Method to handle the dynamic menu for all the presets in the directory."""
+        self.menu_bar = QtGui.QMenuBar()
+        self.menu_bar.setContentsMargins(0, 0, 0, 0)
+        menu_dict = {}
+
+        # File > Apply
+        self.menu_file = QtGui.QMenu("File")
+        action_save = QtGui.QAction("Apply Code", self.menu_bar, checkable=False)
+
+        # File > Export Package
+        self.menu_file_export = QtGui.QMenu("Export Package")
+        action_pack_code = QtGui.QAction("Export Code Package", self.menu_bar, checkable=False)
+        action_pack_scene = QtGui.QAction("Export Scene Package", self.menu_bar, checkable=False)
+        action_pack_preset = QtGui.QAction("Export Preset Package", self.menu_bar,
+                                            checkable=False)
+        # File > Save Preset
+        self.menu_file_save = QtGui.QMenu("Save Preset")
+        action_export_code = QtGui.QAction("Save Code as Preset", self.menu_bar, checkable=False)
+        action_export_scene = QtGui.QAction("Save Scene as Preset", self.menu_bar,
+                                            checkable=False)
+        # File > Clear
+        action_clear = QtGui.QAction("Clear Editor", self.menu_bar, checkable=False)
+
+        export_list = (action_pack_code, action_pack_scene, action_pack_preset)
+        save_list = (action_export_code, action_export_scene)
+
+        # File menu Add Actions. Silly for loop to add the menu items and their sub actions.
+        for menu_type, menu_item, other in (("A", action_save, ()),
+                                            ("M", self.menu_file_export, export_list),
+                                            ("M", self.menu_file_save, save_list),
+                                            ("A", action_clear, ())):
+            if menu_type == "M":
+                self.menu_file.addMenu(menu_item)
+                for action in other:
+                    menu_item.addAction(action)
+            if menu_type == "A":
+                self.menu_file.addAction(menu_item)
+
+        # Set CTRL + S to trigger the save function.
+        action_save.setShortcut(QtGui.QKeySequence(Qt.CTRL + Qt.Key_S))
+
+        # Get Preference values
+        line_wrap = lx.eval("user.value name:pyMop.wrap value:?")
+        whitespace = lx.eval("user.value name:pyMop.show_whitespace value:?")
+        use_tabs = lx.eval("user.value name:pyMop.tabs value:?")
+
+        # Edit Menu
+        self.menu_edit = QtGui.QMenu("Edit")
+        self.action_line_wrap = QtGui.QAction("Line Wrap", self.menu_bar, checkable=True)
+        self.action_line_wrap.setChecked(line_wrap)
+        self.action_use_tabs = QtGui.QAction("Use Tabs", self.menu_bar, checkable=True)
+        self.action_use_tabs.setChecked(use_tabs)
+        self.action_whitespace = QtGui.QAction("Show Whitespace", self.menu_bar, checkable=True)
+        self.action_whitespace.setChecked(whitespace)
+        self.action_chan_update = QtGui.QAction("Update User Channels", self.menu_bar,
+                                                checkable=False)
+        for action in [self.action_line_wrap, self.action_whitespace, self.action_use_tabs,
+                       self.action_chan_update]:
+            self.menu_edit.addAction(action)
+
+        # Init icons for menu items
+        modo_ico_path = os.path.join(self.icon_folder, "MODO_16.png")
+        modo_ico = QtGui.QIcon(modo_ico_path)
+        py_mop_ico_path = os.path.join(self.icon_folder, "pyMop_13.png")
+        py_mop_ico = QtGui.QIcon(py_mop_ico_path)
+        py_syntax_ico_path = os.path.join(self.icon_folder, "Python_Icon.png")
+        py_syntax_ico = QtGui.QIcon(py_syntax_ico_path)
+        py_save_ico_path = os.path.join(self.icon_folder, "pyMop_Save.png")
+        py_save_ico = QtGui.QIcon(py_save_ico_path)
+
+        # set icons
+        action_save.setIcon(py_save_ico)
+
+        # Get Presets
+        self.get_presets()
+
+        # Presets Menu
+        self.menu_preset = QtGui.QMenu("Presets")
+        # Loop though presets and add to menu
+        for preset_name in self.preset_list:
+            # Check Directory
+            preset_dirs = os.listdir(os.path.join(self.preset_folder, preset_name))
+            # Create Sub Menu
+            preset_menu = QtGui.QMenu(preset_name)
+            preset_code = preset_name + "_Code"
+            preset_scene = preset_name + "_Scene"
+
+            # check for code
+            for preset_file in sorted(preset_dirs):
+                preset_path = os.path.join(self.preset_folder, preset_name, preset_file)
+                # If file is a .py or .txt then treat it as code.
+                if preset_file.lower().endswith((".py", ".txt")):
+                    # Build code Actions
+                    menu_dict[preset_code] = QtGui.QAction(
+                        "Replace Code: " + preset_file, self.menu_bar, icon=py_mop_ico, checkable=False)
+                    menu_dict[preset_code].triggered.connect(
+                        lambda preset=preset_path: self.load_preset(preset, "code"))
+                    preset_menu.addAction(menu_dict[preset_code])
+                # If file is an lxo, allow it to be opened.
+                elif preset_file.lower().endswith(".lxo"):
+                    # Build scene Actions
+                    menu_dict[preset_scene] = QtGui.QAction(
+                        "Open Scene: " + preset_file, self.menu_bar, icon=modo_ico, checkable=False)
+                    menu_dict[preset_scene].triggered.connect(
+                        lambda preset=preset_path: self.load_preset(preset, "scene"))
+                    preset_menu.addAction(menu_dict[preset_scene])
+                # If file is a png, assume it's the icon.
+                elif preset_file.lower().endswith(".png"):
+                    # Create and add the icon to the menu item
+                    preset_ico = QtGui.QIcon(preset_path)
+                    preset_menu.setIcon(preset_ico)
+            # Add preset to the preset menu.
+            self.menu_preset.addMenu(preset_menu)
+
+        # Help menu items
+        self.menu_help = QtGui.QMenu("Help")
+        action_syntax = QtGui.QAction("Syntax", self.menu_bar, icon=py_syntax_ico, checkable=False)
+        self.menu_help.addAction(action_syntax)
+
+        # Add items to menu bar
+        for menu_item in [self.menu_file, self.menu_edit, self.menu_preset, self.menu_help]:
+            self.menu_bar.addMenu(menu_item)
+
+        # set menu actions
+        self.code_edit.textChanged.connect(lambda: self.changed_text())
+        action_clear.triggered.connect(lambda: self.clearText())
+        action_save.triggered.connect(lambda: self.save_code())
+        self.action_line_wrap.triggered.connect(lambda: self.set_line_wrap())
+        self.action_whitespace.triggered.connect(lambda: self.show_tabs_spaces())
+        self.action_use_tabs.toggled.connect(lambda check: self.code_edit.set_tabs(check))
+        self.action_chan_update.triggered.connect(lambda: self.update_py_mop())
+        action_syntax.triggered.connect(lambda: self.show_syntax_window())
+
+        action_export_code.triggered.connect(lambda: self.save_preset("code"))
+        action_export_scene.triggered.connect(lambda: self.save_preset("scene"))
+        action_pack_code.triggered.connect(lambda: self.export_package("code"))
+        action_pack_scene.triggered.connect(lambda: self.export_package("scene"))
+        action_pack_preset.triggered.connect(lambda: self.export_package("preset"))
+
+        # Trigger user values
+        if use_tabs:
+            self.code_edit.set_tabs(True)
+        if whitespace:
+            self.show_tabs_spaces()
+        if line_wrap:
+            self.set_line_wrap()
+
+        # Set the menubar
+        self.setMenuBar(self.menu_bar)
+        # Mac Specific for menu. Since mac is goofy with menu bars we want to make sure that the
+        # menu is ont eh window and not at the top of the monitor. Silly mac :)
+        if sys.platform == "darwin":
+            self.menu_bar.setNativeMenuBar(False)
+        else:
+            self.menu_bar.setNativeMenuBar(True)

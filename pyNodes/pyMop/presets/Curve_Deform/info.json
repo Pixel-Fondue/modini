@@ -1,0 +1,25 @@
+{
+    "channels": {
+        "basicFloat": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Basic Float",
+            "type_name": "float",
+            "value": 50.0,
+            "mode": "scalar",
+            "type": 2
+        },
+        "offset": {
+            "index": 6,
+            "mode_id": 0,
+            "name": "Offset",
+            "type_name": "float",
+            "value": 0.0,
+            "mode": "scalar",
+            "type": 2
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "14.1v1"
+}

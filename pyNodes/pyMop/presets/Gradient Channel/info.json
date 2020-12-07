@@ -1,0 +1,28 @@
+{
+    "channels": {
+        "lift": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Lift",
+            "type_name": "gradient",
+            "value": [
+                {"time": 0.0, "value": 0.0},
+                {"time": 1.0, "value": 1.0}
+            ],
+            "mode": "scalar",
+            "type": 3
+        },
+        "multiplier": {
+            "index": 6,
+            "mode_id": 0,
+            "name": "Multiplier",
+            "type_name": "float",
+            "value": 0.1,
+            "mode": "scalar",
+            "type": 2
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "13.2v1"
+}

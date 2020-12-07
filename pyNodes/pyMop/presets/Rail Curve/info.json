@@ -1,0 +1,52 @@
+{
+    "channels": {
+        "normal": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "normal",
+            "type_name": "boolean",
+            "value": 0,
+            "mode": "scalar",
+            "type": 1
+        },
+        "pCount": {
+            "index": 6,
+            "mode_id": 0,
+            "name": "pCount",
+            "type_name": "integer",
+            "value": 50,
+            "mode": "scalar",
+            "type": 1
+        },
+        "slideOffset": {
+            "index": 7,
+            "mode_id": 0,
+            "name": "slideOffset",
+            "type_name": "float",
+            "value": 0.0,
+            "mode": "scalar",
+            "type": 2
+        },
+        "timeMult": {
+            "index": 8,
+            "mode_id": 0,
+            "name": "timeMult",
+            "type_name": "float",
+            "value": 2.0,
+            "mode": "scalar",
+            "type": 2
+        },
+        "useTime": {
+            "index": 9,
+            "mode_id": 0,
+            "name": "UseTime",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        }
+    },
+    "message": "This preset requires two curves as input, a rail curve and a base curve",
+    "notes": "",
+    "modo": "14.1v1"
+}

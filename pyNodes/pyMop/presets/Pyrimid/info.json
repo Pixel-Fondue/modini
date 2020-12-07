@@ -1,0 +1,16 @@
+{
+    "channels": {
+        "size": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Size",
+            "type_name": "float",
+            "value": 1.0,
+            "mode": "scalar",
+            "type": 2
+        }
+    },
+    "notes": "",
+    "message": "Use the Size channel to change the size of the Pyramid",
+    "modo": "13.2v1"
+}
