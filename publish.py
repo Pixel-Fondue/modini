@@ -27,6 +27,7 @@ icon = os.path.join(path, "configs", "pymop_icons.cfg")
 build = os.path.join(root, "build")
 build_dir = os.path.join(build, "pyMop")
 preset_build_dir = os.path.join(build, "pyMop_presets")
+dont_compile = ["help/help.py", "lxserv/pymop_extra.py"]
 
 # Clear the existing files
 if os.path.exists(build):
@@ -43,12 +44,13 @@ def get_files(directory, preset=False):
     # r=root, d=directories, f = files
     for r, d, f in os.walk(directory):
         for file_name in f:
-            if file_name.endswith(".pyc"):
+            if file_name.endswith(".pyc") or file_name.endswith("DS_Store"):
                 continue
             abs_list.append(os.path.join(r, file_name))
             kit_file = os.path.relpath(r, directory)
             kit_file = os.path.join(kit_file, file_name)
             kit_file = kit_file.replace(".\\", "")
+            kit_file = kit_file.replace("./", "")
             kit_file = kit_file.replace("\\", "/")
 
             file_list.append(kit_file)
@@ -98,10 +100,13 @@ for build in build_types:
         # the zip file.
         for kit_file, kit_file_abs in zip(file_list, abs_list):
             # Skip any files that will be written directly
-            if kit_file in ["index.xml", "index.cfg", "configs/pymop_icons.cfg"]:
+            if kit_file in ["index.xml", "index.cfg", "license", "configs/pymop_icons.cfg"]:
                 continue
             # Check if we need to compile any code.
-            if kit_file.endswith(".py") and build[1] and "presets" not in kit_file_abs:
+            if kit_file in dont_compile:
+                # Write the file into the zip.
+                lpk.write(kit_file_abs, kit_file)
+            elif kit_file.endswith(".py") and build[1] and "presets" not in kit_file_abs:
                 # Compile the python file
                 py_compile.compile(kit_file_abs)
                 # Get the compiled versions. .py -> .pyc

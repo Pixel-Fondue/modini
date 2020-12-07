@@ -76,7 +76,7 @@ def dir_walk(path, count, sub=None):
     return path
 
 
-def get_help(help):
+def get_help(help=None):
     """ Method to get and read the help file."""
 
     if help:
@@ -142,6 +142,7 @@ def make_index(folder, files, message, preset=True, name=None, comp=False):
     Returns:
         xml (str): the generated index.xml template.
     """
+    dont_compile = ["help/help.py", "lxserv/pymop_extra.py"]
     # Header
     xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
     # Modo 10+
@@ -155,7 +156,7 @@ def make_index(folder, files, message, preset=True, name=None, comp=False):
         if preset:
             root = "/".join((folder, "presets", name, file_name))
         else:
-            if comp and "presets" not in file_name and file_name.endswith(".py"):
+            if comp and "presets" not in file_name and file_name.endswith(".py") and file_name not in dont_compile:
                 file_name += "c"
             root = "/".join((folder, file_name))
         xml += "\n\t\t<source target=\"{}\">{}</source>".format(root, file_name)
