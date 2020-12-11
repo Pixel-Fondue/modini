@@ -175,7 +175,7 @@ class PyMeshOperation(lxifc.MeshOperation):
 
         try:
             # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
-            exec self._pythonCode
+            exec(self._pythonCode)
 
             # By default we just update the mesh. Users may need to update other aspects in
             # their own code.

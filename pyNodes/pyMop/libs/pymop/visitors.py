@@ -23,7 +23,7 @@ class PyMopPointVisitor(lxifc.Visitor):
         self.app_id = self.point_id.append
         if init_extra:
             # If extra data is coming in, lets evaluate it as if it was written here.
-            exec init_extra
+            exec(init_extra)
 
     def vis_Evaluate(self):
         """This method evaluates for every incoming visit. For this case for every point in the
@@ -38,7 +38,7 @@ class PyMopPointVisitor(lxifc.Visitor):
         self.app_id(point_id)
         if self.eval_extra:
             # If extra data is coming in, lets evaluate as if it was written here.
-            exec self.eval_extra
+            exec(self.eval_extra)
 
 
 class PyMopPolyVisitor(lxifc.Visitor):
@@ -63,7 +63,7 @@ class PyMopPolyVisitor(lxifc.Visitor):
         self.app_id = self.poly_id.append
         if init_extra:
             # If extra data is coming in, lets evaluate as if it was written here.
-            exec init_extra
+            exec(init_extra)
 
     def vis_Evaluate(self):
         """ This method evaluates for every incoming visit. For this case for every polygon in the
@@ -78,7 +78,7 @@ class PyMopPolyVisitor(lxifc.Visitor):
         self.app_id(poly_id)
         if self.eval_extra:
             # If extra data is coming in, lets evaluate as if it was written here.
-            exec self.eval_extra
+            exec(self.eval_extra)
 
 
 class PyMopEdgeVisitor(lxifc.Visitor):
@@ -107,7 +107,7 @@ class PyMopEdgeVisitor(lxifc.Visitor):
         self.app_id = self.edge_idx.append
         if init_extra:
             # If extra data is coming in, lets evaluate it as if it was written here.
-            exec init_extra
+            exec(init_extra)
 
     def vis_Evaluate(self):
         """This method evaluates for every incoming visit. For this case for every point in the
@@ -124,7 +124,7 @@ class PyMopEdgeVisitor(lxifc.Visitor):
         self.app_polys([self.edge.PolygonByIndex(i) for i in range(self.edge.PolygonCount())])
         if self.eval_extra:
             # If extra data is coming in, lets evaluate as if it was written here.
-            exec self.eval_extra
+            exec(self.eval_extra)
 
 
 class PyMopMapVisitor(lxifc.Visitor):
@@ -151,7 +151,7 @@ class PyMopMapVisitor(lxifc.Visitor):
         self.app_type = self.map_type.append
         if init_extra:
             # If extra data is coming in, lets evaluate as if it was written here.
-            exec init_extra
+            exec(init_extra)
 
     def vis_Evaluate(self):
         """ This method evaluates for every incoming visit. For this case for every map in the
@@ -169,7 +169,7 @@ class PyMopMapVisitor(lxifc.Visitor):
         self.app_id(map_id)
         if self.eval_extra:
             # If extra data is coming in, lets evaluate as if it was written here.
-            exec self.eval_extra
+            exec(self.eval_extra)
 
 
 class PyMopVisitor(lxifc.Visitor):
@@ -185,11 +185,11 @@ class PyMopVisitor(lxifc.Visitor):
         self.item = item
         self.eval_extra = eval_extra
         if init_extra:
-            exec init_extra
+            exec(init_extra)
 
     def vis_Evaluate(self):
         """ This method evaluates for every incoming visit. For this case for every item in the
             objects iterator.
         """
         if self.eval_extra:
-            exec self.eval_extra
+            exec(self.eval_extra)
