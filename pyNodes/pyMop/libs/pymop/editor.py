@@ -3,7 +3,8 @@ import sys
 import re
 import lx
 try:
-    from PySide.QtCore import Qt, QRegExp, QStringListModel, QRect, QSize
+    from PySide.QtCore import Qt, QRegExp, QRect, QSize
+    from PySide.QtGui import QStringListModel
     from PySide.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
                               QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
                               QTextCharFormat)
@@ -19,7 +20,7 @@ except:
                                    QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
                                    QMenu, QAction, QCompleter, QTextEdit)
 import pydoc
-from pymop.preferences import Styles
+from pymop.preferences import Styles, SWAP_DICT
 
 ICONSIZE = 22
 FN_CTRLKEYNAME = "Ctrl"
@@ -106,6 +107,21 @@ class ScriptInputWidget(QPlainTextEdit):
         # Update the show tabs preference
         lx.command("user.value", name="pyMop.tabs", value=tabs)
 
+    def convert_tabs(self, to_spaces=True):
+        # Get the code
+        code = self.toPlainText()
+        if to_spaces:
+            code = code.replace("\t", "    ")
+        else:
+            code = code.replace("    ", "\t")
+        # Get current scroll
+        cur_scroll = self.verticalScrollBar().value()
+        # Replace the code
+        self.setPlainText(code)
+        # Make sure scroll is the same
+        self.verticalScrollBar().setValue(cur_scroll)
+
+
     def line_number_width(self):
         """Calculates the width of the line number area based on the amount of lines.
 
@@ -115,14 +131,12 @@ class ScriptInputWidget(QPlainTextEdit):
         if not self.show_line_numbers:
             return 0
 
-        digits = 1
+        # Get the highest block count.
         max_num = max(1, self.blockCount())
-        while max_num >= 10:
-            max_num /= 10
-            digits += 1
-
-        space = 5 + self.fontMetrics().width(str(self.font_size)) * digits + 3
-        return space
+        # Get the pixel width of the number as a string.
+        space = self.fontMetrics().width(str(max_num))
+        # Add 8 pixels for padding.
+        return space + 8
 
     def update_line_number_width(self):
         self.setViewportMargins(self.line_number_width(), 0, 0, 0)
@@ -362,13 +376,11 @@ class ScriptInputWidget(QPlainTextEdit):
             if len(all_code.split()) > 0:
                 # There is text in the editor
                 current_line = caret.block().text()
-
                 # If you're not at the end of the line just add a tab
                 if col_num < len(current_line):
                     # If there isn't a ')' directly to the right of the cursor add a tab
-                    if current_line[col_num:col_num + 1] != ')':
+                    if current_line[col_num:col_num + 1] != ")":
                         self.insertPlainText(self.tab_value)
-                        #QtGui.QPlainTextEdit.keyPressEvent(self, event)
                         return
                     # Else show the completer
                     else:
@@ -437,15 +449,15 @@ class ScriptInputWidget(QPlainTextEdit):
                 new_lines.append(altered_line)
 
         # Combine all sections
-        newSelected = "\n".join(new_lines)
+        new_selected = "\n".join(new_lines)
 
         # Replace text
         if selection_start == selection_end:
             # Delete current block before inserting
             caret.select(QTextCursor.BlockUnderCursor)
-            caret.insertText("\n" + newSelected)
+            caret.insertText("\n" + new_selected)
         else:
-            caret.insertText(newSelected)
+            caret.insertText(new_selected)
 
         # If there was no selection, just move the cursor to the start of the line.
         if selection_start == selection_end:
@@ -550,20 +562,6 @@ class ScriptInputWidget(QPlainTextEdit):
         Returns:
             matchedModules (list): List of found modules.
         """
-        swap_dict = {"point_obj": "lxu.object.Point.", "poly_obj": "lxu.object.Polygon.",
-                     "map_obj": "lxu.object.MeshMap.", "mesh_obj": "lxu.object.Mesh.",
-                     "point_visitor_obj": "pymop_operator.point_visitor_obj.",
-                     "poly_visitor_obj": "pymop_operator.poly_visitor_obj.",
-                     "map_visitor_obj": "pymop_operator.map_visitor_obj.",
-                     "visitor_obj": "pymop_operator.visitor_obj.",
-                     "mesh_list": "__builtin__.list.", "curve_list": "__builtin__.list.",
-                     "particle_list": "__builtin__.list.", "user_channels": "__builtin__.dict.",
-                     "storage_obj": "lx.object.storage.", "Vector3": "modo.mathutils.Vector3.",
-                     "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
-                     "scene": "lxu.object.Scene.", "mop_matrix": "lx.object.Matrix.",
-                     "mop_item": "lxu.object.Item.", "falloff_list": "__builtin__.list.",
-                     "utils": "pymop.utils.", "MESH_SRV": "lxu.service.Mesh.",
-                     "SCENE_SRV": "lxu.service.Scene."}
 
         def findModules(module_token):
             # Make sure we have a string
@@ -571,7 +569,11 @@ class ScriptInputWidget(QPlainTextEdit):
                 return []
             if module_token == "":
                 # if nothing to search for, show everything :)
-                return dict(sys.modules, **globals())
+                d = {}
+                d.update(sys.modules)
+                d.update(globals())
+                d.update(SWAP_DICT)
+                return d
             else:
                 # Check if search is in modules
                 found_module = sys.modules.get(module_token, [])
@@ -582,8 +584,8 @@ class ScriptInputWidget(QPlainTextEdit):
 
         # if a tabbed item is predefined swap it out with it's defined class
         token_split = token.split(".")[0]
-        if token_split in swap_dict:
-            completer_text = token.replace(token_split + ".", swap_dict[token_split])
+        if token_split in SWAP_DICT:
+            completer_text = token.replace(token_split + ".", SWAP_DICT[token_split])
         else:
             completer_text = token
 
@@ -621,7 +623,7 @@ class ScriptInputWidget(QPlainTextEdit):
             # object to the script history output panel
             if len(completer_text) > 1:
                 if completer_text.endswith("?") and completer_text[-2] != ")":
-                    completer_text = swap_dict.get(completer_text[:-1], completer_text[:-1])
+                    completer_text = SWAP_DICT.get(completer_text[:-1], completer_text[:-1])
                     if completer_text.endswith("."):
                         completer_text = completer_text[:-1]
                     module = None
@@ -727,7 +729,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV",
             "point_visitor_obj", "poly_visitor_obj", "map_visitor_obj", "visitor_obj", "Vector3",
             "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lxu", "json",
-            "mop_matrix",
+            "mop_matrix", "log", "log_parent", "log_last",
         ]
 
         # preDefined Functions
@@ -878,13 +880,13 @@ class PythonHighlighter(QSyntaxHighlighter):
             # 'class' followed by an identifier
             (r"\bclass\b\s*(\w+)", 1, self.STYLES["class"]),
 
-            # From '#' until a newline
-            (r"#[^\n]*", 0, self.STYLES["comment"]),
-
             # Numeric literals
             (r"\b[+-]?[0-9]+[lL]?\b", 0, self.STYLES["numbers"]),
             (r"\b[+-]?0[xX][0-9A-Fa-f]+[lL]?\b", 0, self.STYLES["numbers"]),
             (r"\b[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b", 0, self.STYLES["numbers"]),
+
+            # From '#' until a newline
+            (r"#[^\n]*", 0, self.STYLES["comment"]),
         ]
 
         # Build a QRegExp for each pattern

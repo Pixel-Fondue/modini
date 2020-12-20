@@ -13,6 +13,7 @@ elif sys.platform == "darwin":
 
 # The name of the kit to copy over
 nodes = {"pyMop": "pythonMeshOp", "pyExpress": "pythonExpress"}
+nodes = {"pyMop": "pythonMeshOp"}
 
 for node, node_name in nodes.items():
     # Get the local path to the kit

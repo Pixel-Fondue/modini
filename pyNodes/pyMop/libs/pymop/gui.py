@@ -263,7 +263,7 @@ class PyMopEditorGUI(QMainWindow):
         self.save_button = QPushButton("Save Code")
         self.save_button.setMinimumHeight(22)
         editor_layout.addWidget(self.save_button)
-        self.save_button.clicked.connect(lambda: self.save_code())
+        self.save_button.clicked.connect(lambda x=None: self.save_code())
 
         # Generate the Menu
         self.build_menu()
@@ -519,32 +519,36 @@ class PyMopEditorGUI(QMainWindow):
             preset_file (str): The name of the preset to load.
             load_type (str): The type of save to do (code, scene).
         """
-
         # Get file path of the preset
-        info_file = utils.dir_walk(preset_file, 0, "info.json")
-        save = "No"
+        try:
+            info_file = utils.dir_walk(preset_file, 0, "info.json")
+            save = "No"
+            if load_type == "code" and os.path.exists(preset_file):
+                # read in code data
+                with open(preset_file, "r") as ex_file:
+                    preset_code = ex_file.read()
+                # Set the data into the editor
+                self.code_document.setPlainText(preset_code)
+                # read in json data
+                if os.path.exists(info_file):
+                    with open(info_file, "r") as data_file:
+                        preset_info = json.load(data_file, object_pairs_hook=OrderedDict)
+                    save = utils.apply_preset(self.mop_item, preset_info)
+                # Update ui to save text and update the channels
+                self.update_py_mop()
+                if save == "yes":
+                    # Save the code if the user selects yes
+                    self.save_code()
+                    # Load Json into operator info
+                    self.info_document.setPlainText(json.dumps(preset_info, indent=4))
+            elif load_type == "scene":
+                # Open the preset scene
+                lx.command("scene.open", filename=preset_file, mode="normal")
+        except Exception as e:
+            lx.out(e.__traceback__.tb_lineno)
+            lx.out(e)
 
-        if load_type == "code" and os.path.exists(preset_file):
-            # read in code data
-            with open(preset_file, "r") as ex_file:
-                preset_code = ex_file.read()
-            # Set the data into the editor
-            self.code_document.setPlainText(preset_code)
-            # read in json data
-            if os.path.exists(info_file):
-                with open(info_file, "r") as data_file:
-                    preset_info = json.load(data_file, object_pairs_hook=OrderedDict)
-                save = utils.apply_preset(self.mop_item, preset_info)
-            # Update ui to save text and update the channels
-            self.update_py_mop()
-            if save == "yes":
-                # Save the code if the user selects yes
-                self.save_code()
-        elif load_type == "scene":
-            # Open the preset scene
-            lx.command("scene.open", filename=preset_file, mode="normal")
-
-    def save_code(self):
+    def save_code(self, operator=None):
         """ Method to save the code and notes onto the pyMop item.
         """
         # Store the current python code
@@ -629,13 +633,11 @@ class PyMopEditorGUI(QMainWindow):
         self.menu_file_export = QMenu("Export Package")
         action_pack_code = QAction("Export Code Package", self.menu_bar, checkable=False)
         action_pack_scene = QAction("Export Scene Package", self.menu_bar, checkable=False)
-        action_pack_preset = QAction("Export Preset Package", self.menu_bar,
-                                            checkable=False)
+        action_pack_preset = QAction("Export Preset Package", self.menu_bar, checkable=False)
         # File > Save Preset
         self.menu_file_save = QMenu("Save Preset")
         action_export_code = QAction("Save Code as Preset", self.menu_bar, checkable=False)
-        action_export_scene = QAction("Save Scene as Preset", self.menu_bar,
-                                            checkable=False)
+        action_export_scene = QAction("Save Scene as Preset", self.menu_bar, checkable=False)
         # File > Clear
         action_clear = QAction("Clear Editor", self.menu_bar, checkable=False)
 
@@ -670,10 +672,13 @@ class PyMopEditorGUI(QMainWindow):
         self.action_use_tabs.setChecked(use_tabs)
         self.action_whitespace = QAction("Show Whitespace", self.menu_bar, checkable=True)
         self.action_whitespace.setChecked(whitespace)
-        self.action_chan_update = QAction("Update User Channels", self.menu_bar,
-                                          checkable=False)
+
+        self.action_to_tabs = QAction("Convert to Tabs", self.menu_bar)
+        self.action_to_spaces = QAction("Convert to Spaces", self.menu_bar)
+
+        self.action_chan_update = QAction("Update User Channels", self.menu_bar, checkable=False)
         for action in [self.action_line_wrap, self.action_whitespace, self.action_use_tabs,
-                       self.action_chan_update]:
+                       self.action_to_tabs, self.action_to_spaces, self.action_chan_update]:
             self.menu_edit.addAction(action)
 
         # Init icons for menu items
@@ -712,7 +717,7 @@ class PyMopEditorGUI(QMainWindow):
                     menu_dict[preset_code] = QAction(
                         "Replace Code: " + preset_file, self.menu_bar, icon=py_mop_ico, checkable=False)
                     menu_dict[preset_code].triggered.connect(
-                        lambda preset=preset_path: self.load_preset(preset, "code"))
+                        lambda x=None, path=preset_path: self.load_preset(path, "code"))
                     preset_menu.addAction(menu_dict[preset_code])
                 # If file is an lxo, allow it to be opened.
                 elif preset_file.lower().endswith(".lxo"):
@@ -720,7 +725,7 @@ class PyMopEditorGUI(QMainWindow):
                     menu_dict[preset_scene] = QAction(
                         "Open Scene: " + preset_file, self.menu_bar, icon=modo_ico, checkable=False)
                     menu_dict[preset_scene].triggered.connect(
-                        lambda preset=preset_path: self.load_preset(preset, "scene"))
+                        lambda x=None, path=preset_path: self.load_preset(path, "scene"))
                     preset_menu.addAction(menu_dict[preset_scene])
                 # If file is a png, assume it's the icon.
                 elif preset_file.lower().endswith(".png"):
@@ -746,6 +751,8 @@ class PyMopEditorGUI(QMainWindow):
         self.action_line_wrap.triggered.connect(lambda: self.set_line_wrap())
         self.action_whitespace.triggered.connect(lambda: self.show_tabs_spaces())
         self.action_use_tabs.toggled.connect(lambda check: self.code_edit.set_tabs(check))
+        self.action_to_tabs.triggered.connect(lambda: self.code_edit.convert_tabs(to_spaces=False))
+        self.action_to_spaces.triggered.connect(lambda: self.code_edit.convert_tabs(to_spaces=True))
         self.action_chan_update.triggered.connect(lambda: self.update_py_mop())
         action_syntax.triggered.connect(lambda: self.show_syntax_window())
 
