@@ -165,8 +165,6 @@ class PyMeshOperation(lxifc.MeshOperation):
 
         # Prep logging info for printing to the event log
         log = self.logger.log
-        log_parent = self.logger.log_parent
-        log_last = self.logger.log_last
 
         # Prep variables for editor
         scene = self._scene
@@ -200,11 +198,11 @@ class PyMeshOperation(lxifc.MeshOperation):
             error_line = utils.parse_error(error)
             # Print info to console.
             header = "Error on line {}: ({})".format(error_line, mop_item.UniqueName())
-            log_parent(header, LogTypes.MSG_ERROR)
+            except_log = log(header, LogTypes.MSG_ERROR)
             # Print the line that has the error.
-            log(utils.get_code_block(error_line, self._rawCode))
+            log(utils.get_code_block(error_line, self._rawCode), parent=except_log)
             # Print the exception.
-            log_last("Exception:\n{}".format(e))
+            log("Exception:\n{}".format(e), parent=except_log)
             # If editor is open highlight the line.
             utils.set_line(mop_item.Ident(), error_line)
 

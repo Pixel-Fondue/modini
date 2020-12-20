@@ -729,7 +729,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV",
             "point_visitor_obj", "poly_visitor_obj", "map_visitor_obj", "visitor_obj", "Vector3",
             "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lxu", "json",
-            "mop_matrix", "log", "log_parent", "log_last",
+            "mop_matrix", "log", "log_parent", "log_child",
         ]
 
         # preDefined Functions

@@ -15,36 +15,50 @@ class LogTypes(object):
 class ModiniLog(object):
     # Use this for outputting to the Event Log using a specific system
     def __init__(self, log_name):
-        self._log_srv = lx.service.Log()
-        self._log_sys = self._log_srv.SubSystemLookup(log_name)
-        self._last_entry = None
-        self._parent_entry = None
+        self.log_srv = lx.service.Log()
+        self.log_sys = self.log_srv.SubSystemLookup(log_name)
 
-    def log(self, msg, msg_type=LogTypes.MSG_INFO):
-        # Make sure our message is a string.
-        if isinstance(msg, str):
-            msg = str(msg)
+    def log(self, msg, msg_type=None, parent=None):
+        """Logs the message directly to the event log, no parent.
 
-        # Add the message as a log entry.
-        entry = self._log_srv.CreateEntryMessage(msg_type, msg)
-        self._last_entry = entry
-        if self._parent_entry is not None:
-            self._parent_entry.AddEntry(entry)
+        Args:
+            msg (any): The object you wish to add to the event log.
+            msg_type (int): The Type of message to display.
+            parent (lxu.object.LogEntry): The entry to add this message to.
+
+        Returns:
+            entry (lxu.object.LogEntry): The log entry object.
+        """
+        msg = self.sanitize(msg)
+        # Set the message type.
+        if parent:
+            # Get the type from the parent if not being overwritten.
+            msg_type = msg_type if msg_type else parent.Type()
         else:
-            self._log_sys.AddEntry(entry)
+            # Set the default type if no parent and no type passed in.
+            msg_type = msg_type if msg_type else LogTypes.MSG_INFO
+        # Add the message as a log entry.
+        entry = self.log_srv.CreateEntryMessage(msg_type, msg)
+        if parent:
+            parent.AddEntry(entry)
+        else:
+            self.log_sys.AddEntry(entry)
 
-    def log_parent(self, msg, msg_type=LogTypes.MSG_INFO):
-        # Submit the log
-        self.log(msg, msg_type)
-        # Add log as parent
-        self._parent_entry = self._last_entry
+        return entry
 
-    def log_last(self, msg, msg_type=LogTypes.MSG_INFO):
-        # Submit the log
-        self.log(msg, msg_type)
-        # Reset the log
-        self.clear()
+    @staticmethod
+    def sanitize(msg):
+        """Sanitize the message to make sure it can be printed in the event log.
 
-    def clear(self):
-        # Remove parent log
-        self._parent_entry = None
+        Args:
+            msg (any): The message to sanitize for printing to the log.
+
+        Returns:
+            msg (str): The sanitized message.
+        """
+        # Make sure our message is a string.
+        if not isinstance(msg, str):
+            # Since we need a string to print in the log and our value is not a string,
+            # Get the representation of the object passed in.
+            msg = repr(msg)
+        return msg

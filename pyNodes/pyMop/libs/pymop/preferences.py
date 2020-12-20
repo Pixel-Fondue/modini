@@ -105,7 +105,6 @@ SWAP_DICT = {"point_obj": "lxu.object.Point.", "poly_obj": "lxu.object.Polygon."
              "poly_visitor_obj": "pymop_operator.poly_visitor_obj.",
              "map_visitor_obj": "pymop_operator.map_visitor_obj.",
              "visitor_obj": "pymop_operator.visitor_obj.",
-
              "storage_obj": "lx.object.storage.", "Vector3": "modo.mathutils.Vector3.",
              "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
              "scene": "lxu.object.Scene.", "mop_matrix": "lx.object.Matrix.",
@@ -113,9 +112,9 @@ SWAP_DICT = {"point_obj": "lxu.object.Point.", "poly_obj": "lxu.object.Polygon."
              "utils": "pymop.utils.", "MESH_SRV": "lxu.service.Mesh.",
              "SCENE_SRV": "lxu.service.Scene.",
              "log": "pymop.log.ModiniLog.log.",
-             "log_parent": "pymop.log.ModiniLog.log_parent.",
-             "log_last": "pymop.log.ModiniLog.log_last."}
+             }
 
+# How you handle getting the builtins has changed in python3
 if sys.version_info.major == 2:
     SWAP_DICT.update({
         "mesh_list": "__builtin__.list.", "curve_list": "__builtin__.list.",

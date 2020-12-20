@@ -537,10 +537,13 @@ class PyMopEditorGUI(QMainWindow):
                 # Update ui to save text and update the channels
                 self.update_py_mop()
                 if save == "yes":
-                    # Save the code if the user selects yes
-                    self.save_code()
                     # Load Json into operator info
                     self.info_document.setPlainText(json.dumps(preset_info, indent=4))
+                    # Load in the notes if they exist
+                    if preset_info.get("notes"):
+                        self.note_document.setPlainText(preset_info.get("notes"))
+                    # Save the code if the user selects yes
+                    self.save_code()
             elif load_type == "scene":
                 # Open the preset scene
                 lx.command("scene.open", filename=preset_file, mode="normal")
