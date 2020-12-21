@@ -101,17 +101,18 @@ class Types(object):
 # Dictionary used to add autocompletion in the pymop editor
 SWAP_DICT = {"point_obj": "lxu.object.Point.", "poly_obj": "lxu.object.Polygon.",
              "map_obj": "lxu.object.MeshMap.", "mesh_obj": "lxu.object.Mesh.",
-             "point_visitor_obj": "pymop_operator.point_visitor_obj.",
-             "poly_visitor_obj": "pymop_operator.poly_visitor_obj.",
-             "map_visitor_obj": "pymop_operator.map_visitor_obj.",
-             "visitor_obj": "pymop_operator.visitor_obj.",
+             "point_visitor_obj": "pymop.visitors.PyMopPointVisitor.",
+             "poly_visitor_obj": "pymop.visitors.PyMopPolyVisitor.",
+             "edge_visitor_obj": "pymop.visitors.PyMopEdgeVisitor.",
+             "map_visitor_obj": "pymop.visitors.PyMopMapVisitor.",
+             "visitor_obj": "pymop.visitors.PyMopVisitor.",
              "storage_obj": "lx.object.storage.", "Vector3": "modo.mathutils.Vector3.",
              "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
              "scene": "lxu.object.Scene.", "mop_matrix": "lx.object.Matrix.",
-             "mop_item": "lxu.object.Item.",
-             "utils": "pymop.utils.", "MESH_SRV": "lxu.service.Mesh.",
-             "SCENE_SRV": "lxu.service.Scene.",
-             "log": "pymop.log.ModiniLog.log.",
+             "mop_item": "lxu.object.Item.", "utils": "pymop.utils.",
+             "MESH_SRV": "lx.service.Log.", "SCENE_SRV": "lxu.service.Scene.",
+             "LOG_SRV": "lxu.object.Log.", "log": "pymop.log.ModiniLog.log.",
+             "get_vector_chan": "pymop_operator.PyMeshOperation.user_vector_channels.",
              }
 
 # How you handle getting the builtins has changed in python3
@@ -119,11 +120,11 @@ if sys.version_info.major == 2:
     SWAP_DICT.update({
         "mesh_list": "__builtin__.list.", "curve_list": "__builtin__.list.",
         "particle_list": "__builtin__.list.", "user_channels": "__builtin__.dict.",
-        "falloff_list": "__builtin__.list.",
+        "falloff_list": "__builtin__.list.", "sel_mode": "__builtin__.int.",
     })
 else:
     SWAP_DICT.update({
         "mesh_list": "builtins.list.", "curve_list": "builtins.list.",
         "particle_list": "builtins.list.", "user_channels": "builtins.dict.",
-        "falloff_list": "builtins.list.",
+        "falloff_list": "builtins.list.", "sel_mode": "builtins.int.",
     })

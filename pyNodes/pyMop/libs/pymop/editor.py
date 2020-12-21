@@ -2,6 +2,7 @@
 import sys
 import re
 import lx
+
 try:
     from PySide.QtCore import Qt, QRegExp, QRect, QSize
     from PySide.QtGui import QStringListModel
@@ -120,7 +121,6 @@ class ScriptInputWidget(QPlainTextEdit):
         self.setPlainText(code)
         # Make sure scroll is the same
         self.verticalScrollBar().setValue(cur_scroll)
-
 
     def line_number_width(self):
         """Calculates the width of the line number area based on the amount of lines.
@@ -553,125 +553,91 @@ class ScriptInputWidget(QPlainTextEdit):
 
         return
 
-    def completions_for_token(self, token):
-        """Gets a list of modules that a token represents.
-
-        Args:
-            token (str): The token to search with.
-
-        Returns:
-            matchedModules (list): List of found modules.
+    def parse_token(self, token):
         """
 
-        def findModules(module_token):
-            # Make sure we have a string
-            if not isinstance(module_token, str):
-                return []
-            if module_token == "":
-                # if nothing to search for, show everything :)
-                d = {}
-                d.update(sys.modules)
-                d.update(globals())
-                d.update(SWAP_DICT)
-                return d
+        Args:
+            token:
+
+        Returns:
+
+        """
+        base_mod = None
+        cur_mod = None
+        docs = None
+        if token.endswith("."):
+            token = token[:-1]
+            docs = False
+        elif token.endswith("?"):
+            token = token[:-1]
+            docs = True
+        elif token and token[-1] in ("(", ")", "{", "}", "[", "]"):
+            return []
+
+        parts = None
+        if "." in token and token.replace(".", "", 1).isdigit() or token.isdigit():
+            # Get the digit type.
+            token = type(eval(token)).__name__
+            parts = [token]
+        elif "." in token:
+            parts = token.split(".")
+            base = parts.pop(0)
+            if base in SWAP_DICT:
+                # Check if first needs to be replaced
+                base = SWAP_DICT.get(base, base)
+                parts = [b for b in base.split(".") if b] + parts
             else:
-                # Check if search is in modules
-                found_module = sys.modules.get(module_token, [])
-                if not found_module:
-                    # If not found in modules check globals.
-                    found_module = globals().get(module_token, [])
-                return dir(found_module) if found_module else found_module
-
-        # if a tabbed item is predefined swap it out with it's defined class
-        token_split = token.split(".")[0]
-        if token_split in SWAP_DICT:
-            completer_text = token.replace(token_split + ".", SWAP_DICT[token_split])
+                parts = [base] + parts
         else:
-            completer_text = token
+            token = SWAP_DICT.get(token, token)
+            parts = [t for t in token.split(".") if t]
 
-        comp_split = completer_text.split(".")
-        # Get text before last dot
-        module_search = ".".join(comp_split[:-1])
-        # Get text after last dot
-        fragment_search = comp_split[-1] if comp_split[-1] != module_search else ""
-
-        # Get all the modules that match module search string
-        all_modules = findModules(module_search)
-
-        # If no modules found, do a dir
-        if not all_modules:
-            module_split = module_search.split(".")
-            if len(module_split) == 1:
-                matched_modules = []
-            else:
-                try:
-                    trimmed_module_search = '.'.join(module_split[:-1])
-                    module_dir = dir(getattr(sys.modules[trimmed_module_search], module_split[-1]))
-                    matched_modules = [
-                        x for x in module_dir if '__' not in x and x.startswith(fragment_search)]
-                except:
-                    matched_modules = []
-        else:
-            matched_modules = [
-                x for x in all_modules if '__' not in x and x.startswith(fragment_search)]
-
-        # Get the pymop module to search within.
-        mod = sys.modules.get("pymop_operator")
-        # If no modules were found, do a dir on the actual object using eval()
-        if not matched_modules:
-            # If the last character is a question mark, print the help string for this
-            # object to the script history output panel
-            if len(completer_text) > 1:
-                if completer_text.endswith("?") and completer_text[-2] != ")":
-                    completer_text = SWAP_DICT.get(completer_text[:-1], completer_text[:-1])
-                    if completer_text.endswith("."):
-                        completer_text = completer_text[:-1]
-                    module = None
-                    try:
-                        cur_op = mod
-                        # If completer has namespace separation, iterate each ns.
-                        for sub in completer_text.split("."):
-                            cur_op = getattr(cur_op, sub)
-                        module = cur_op
-                    except (AttributeError, SyntaxError):
-                        try:
-                            # If getattr fails, try to just evaluate the text.
-                            module = eval("mod.%s" % completer_text)
-                        except (AttributeError, SyntaxError):
-                            try:
-                                module = eval(completer_text)
-                            except (AttributeError, SyntaxError):
-                                pass
-
-                    if module:
-                        # Get help string
-                        help_string = pydoc.plain(pydoc.render_doc(module))
-                        # display the window
-                        comp_name = "Docstring Viewer: ({})".format(completer_text)
-                        window = PyMopDocstring(docstring=help_string, name=comp_name,
-                                                parent=self.editor)
+        # Cycle through modules
+        if len(parts) > 1:
+            base = parts.pop(0)
+            base_mod = sys.modules.get(base)
+            cur_mod = base_mod
+            for part in parts:
+                if part:
+                    if hasattr(cur_mod, part):
+                        cur_mod = getattr(cur_mod, part)
+                    elif part == parts[-1]:
+                        # If this is the last part and we don't have a match, return a list.
+                        return [x for x in dir(cur_mod) if "__" not in x and x.startswith(part)]
+                    else:
                         return []
-
-            # For safety measures, don't evaluate when string contains brackets
-            has_brackets = ")" in module_search or "]" in module_search
-            found_python_object = None
-            if not has_brackets:
-                try:
-                    found_python_object = eval(".".join(("mod", module_search)))
-                except (AttributeError, SyntaxError):
-                    pass
-                if found_python_object:
-                    matched_modules = [x for x in dir(found_python_object) if
-                                       "__" not in x and x.startswith(fragment_search)]
-
-        return matched_modules
+        elif len(parts) == 1:
+            part = parts[0]
+            cur_mod = sys.modules.get(part)
+            if not cur_mod:
+                if part.startswith("\"") and part.endswith("\""):
+                    # This is a string
+                    cur_mod = sys.modules.get("string")
+                else:
+                    all_modules = {}
+                    all_modules.update(sys.modules)
+                    all_modules.update(globals())
+                    all_modules.update(SWAP_DICT)
+                    all_modules.update(__builtins__)
+                    return [x for x in all_modules.keys() if
+                            "__" not in x and x.startswith(part)]
+        if docs and cur_mod:
+            # Get help string
+            help_string = pydoc.plain(pydoc.render_doc(cur_mod))
+            # display the window
+            comp_name = "Docstring Viewer: ({})".format(token)
+            window = PyMopDocstring(docstring=help_string, name=comp_name,
+                                    parent=self.editor)
+        elif cur_mod:
+            return [a for a in dir(cur_mod) if not a.startswith("__")]
+        return []
 
     def complete_token_under_cursor(self, token):
 
         # Clean token
         token = token.lstrip().rstrip()
 
-        completion_list = self.completions_for_token(token)
+        completion_list = self.parse_token(token)
         if not len(completion_list):
             return
 
@@ -729,7 +695,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV",
             "point_visitor_obj", "poly_visitor_obj", "map_visitor_obj", "visitor_obj", "Vector3",
             "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lxu", "json",
-            "mop_matrix", "log", "log_parent", "log_child",
+            "edge_visitor_obj", "mop_matrix", "log", "log_parent", "log_child",
         ]
 
         # preDefined Functions

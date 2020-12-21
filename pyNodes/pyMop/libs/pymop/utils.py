@@ -33,6 +33,8 @@ ACTIVE_PYMOP_CODE = ""
 EXPANDED = False
 PYMOP_TYPE = None
 HELP_TEXT = None
+LIST_TYPE = []
+DICT_TYPE = {}
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 BYPASS_CHAN = ["meshOpObj", "enable", "selectionType", "useWorldXfrm", "code"]
 TYPE_LOOKUP = {"gradstack": "gradient", "+intrange": "intrange", "+pattern": "pattern",
@@ -138,12 +140,13 @@ def make_index(folder, files, message, preset=True, name=None, comp=False):
         files (list(str)): List of files in the folder.
         message (str): The message to display to the user after installing the lpk.
         preset (bool): If we are writing out a preset.
+        name (str): The name of the preset.
         comp (bool): If the python files are being compiles.
 
     Returns:
         xml (str): the generated index.xml template.
     """
-    dont_compile = ["help/help.py", "lxserv/pymop_extra.py"]
+    no_compile = ["help/help.py", "lxserv/pymop_extra.py"]
     # Header
     xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
     # Modo 10+
@@ -157,7 +160,8 @@ def make_index(folder, files, message, preset=True, name=None, comp=False):
         if preset:
             root = "/".join((folder, "presets", name, file_name))
         else:
-            if comp and "presets" not in file_name and file_name.endswith(".py") and file_name not in dont_compile:
+            if comp and "presets" not in file_name and \
+                    file_name.endswith(".py") and file_name not in no_compile:
                 file_name += "c"
             root = "/".join((folder, file_name))
         xml += "\n\t\t<source target=\"{}\">{}</source>".format(root, file_name)
