@@ -4,9 +4,11 @@ from itertools import combinations
 edge_len = user_channels.get("size", 1)
 # Get is the user wants to see the debugging info.
 info = user_channels.get("info", 0)
+# Create storage object to hold point information.
+pnt_store = utils.storage_obj("p", 3)
+# Get the poly types needed for creation.
 face_type = lx.symbol.iPTYP_FACE
 line_type = lx.symbol.iPTYP_LINE
-
 
 
 def rotate(vector, value):
@@ -40,14 +42,12 @@ def is_flipped(v1, v2, v3):
 # Get the edge information
 edge_half = edge_len * 0.5
 
-pnt_store = utils.storage_obj("p", 3)
 # Get golden ratio.
 golden = (1 + 5 ** 0.5) / 2.0
 golden_edge = edge_len * (golden - 1)
 golden_half = golden_edge * 0.5
-# Golden rectangle initial vector
+# Golden rectangle start vector
 rec_vector = (edge_half, golden_half, 0)
-print(rec_vector)
 # Coordinate multipliers
 coords = [(-1,  1, 0),
           ( 1,  1, 0),
