@@ -319,25 +319,21 @@ class ScriptInputWidget(QPlainTextEdit):
 
             caret = self.textCursor()
             caret.movePosition(QTextCursor.Up)
-            previousLine = caret.block().text()#.rstrip()
+            previousLine = caret.block().text()
 
             # Match just the whitespace.
             previous_prefix = re.match(r"\s*", previousLine).group()
-            is_tab = "\t" in previous_prefix
-            if is_tab:
+            previous_tab_count = 0
+            # Check the count of tabs the previous line has.
+            if previousLine.startswith("\t"):
                 previous_tab_count = previous_prefix.count("\t")
-            else:
+            elif previousLine.startswith("    "):
                 previous_tab_count = previous_prefix.count("    ")
-                # if previous_tab_count:
-                #     previous_tab_count /= 4
             # insert same amount of tabs to stay in line after hitting enter
             if previousLine.rstrip().endswith(":"):
                 previous_tab_count += 1
             # Insert the given amount of tabs
-            if is_tab:
-                self.insertPlainText("\t" * previous_tab_count)
-            else:
-                self.insertPlainText("    " * previous_tab_count)
+            self.insertPlainText(self.tab_value * previous_tab_count)
             return
 
         # Add support for increasing/decreasing indentation on selected
