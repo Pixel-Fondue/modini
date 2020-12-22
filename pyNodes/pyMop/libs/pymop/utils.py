@@ -6,6 +6,7 @@ from copy import deepcopy
 from collections import OrderedDict
 import re
 import os
+import sys
 import math
 import json
 import lx
@@ -32,6 +33,8 @@ ACTIVE_PYMOP_CODE = ""
 EXPANDED = False
 PYMOP_TYPE = None
 HELP_TEXT = None
+LIST_TYPE = []
+DICT_TYPE = {}
 MESH_TYPE = SCENE_SRV.ItemTypeLookup("mesh")
 BYPASS_CHAN = ["meshOpObj", "enable", "selectionType", "useWorldXfrm", "code"]
 TYPE_LOOKUP = {"gradstack": "gradient", "+intrange": "intrange", "+pattern": "pattern",
@@ -137,12 +140,13 @@ def make_index(folder, files, message, preset=True, name=None, comp=False):
         files (list(str)): List of files in the folder.
         message (str): The message to display to the user after installing the lpk.
         preset (bool): If we are writing out a preset.
+        name (str): The name of the preset.
         comp (bool): If the python files are being compiles.
 
     Returns:
         xml (str): the generated index.xml template.
     """
-    dont_compile = ["help/help.py", "lxserv/pymop_extra.py"]
+    no_compile = ["help/help.py", "lxserv/pymop_extra.py"]
     # Header
     xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
     # Modo 10+
@@ -156,7 +160,8 @@ def make_index(folder, files, message, preset=True, name=None, comp=False):
         if preset:
             root = "/".join((folder, "presets", name, file_name))
         else:
-            if comp and "presets" not in file_name and file_name.endswith(".py") and file_name not in dont_compile:
+            if comp and "presets" not in file_name and \
+                    file_name.endswith(".py") and file_name not in no_compile:
                 file_name += "c"
             root = "/".join((folder, file_name))
         xml += "\n\t\t<source target=\"{}\">{}</source>".format(root, file_name)
@@ -810,7 +815,15 @@ def set_channel(item, channel, value):
         channel (str): Name of the channel to set.
         value (any): Value to set the channel to.
     """
-    if isinstance(value, (str, unicode)):
+    # Check long and basestring
+    if sys.version_info.major == 2:
+        # Python 2 uses long, only check if python 2
+        if isinstance(value, long):
+            value = int(value)
+        if isinstance(value, basestring):
+            value = str(value)
+
+    if isinstance(value, str):
         # Strings can only be set in setup mode.
         action = lx.symbol.s_ACTIONLAYER_SETUP
     else:
@@ -820,11 +833,10 @@ def set_channel(item, channel, value):
     # Get the channel ID
     channel_index = item.ChannelLookup(channel)
     # Since we might be outside of a command lets wrap this up in its own command block to be safe.
-    CMD_SRV.BlockBegin("Setting channel: {} to {}".format(channel, value),
-                       lx.symbol.fCMDBLOCK_STEPUNDO)
-    if isinstance(value, (str, unicode)):
+    CMD_SRV.BlockBegin("Setting channel: {} to {}".format(channel, value), 0)
+    if isinstance(value, str):
         channel_write.String(item, channel_index, value)
-    if isinstance(value, (int, long, bool)):
+    if isinstance(value, (int, bool)):
         channel_write.Integer(item, channel_index, value)
     if isinstance(value, float):
         channel_write.Double(item, channel_index, value)
@@ -851,10 +863,43 @@ def set_unknown_chan(item, channel, value):
 
 
 def parse_error(error):
-    pattern = re.compile("(?<=File \"<string>\", line )(.*)(?=,)")
+    """Parse the traceback to get the line error.
+
+    Args:
+        error (str): The Traceback code.
+
+    Returns:
+        (int): The line that is has an error.
+    """
+    # Find the error that contains {file "pymop", line}
+    pattern = re.compile("(?<=File \"pymop\", line )(.*)(?=,)")
     errors = re.findall(pattern, error)
+    # If we find a match get the value that is after line.
     if len(errors) >= 1:
         # Make sure its a digit
         if error[0].isalnum():
             return int(errors[0])
     return 0
+
+
+def get_code_block(line, code):
+    """Extract the current, previous and next line of code to which the error has occurred.
+
+    Args:
+        line (int): The line number the error has occurred on.
+        code (list[str]): PyMop code blocks.
+
+    Returns:
+        exception (str): The formatted code block.
+    """
+    exception = ""
+    # Print the line that has the error.
+    if line - 2 >= 0:
+        # If there is a previous line
+        exception += "   {}| {}\n".format(line - 1, code[line - 2])
+    # The line in which the error is present.
+    exception += ">{}| {}\n".format(line, code[line - 1])
+    if line + 1 <= len(code):
+        # If there is a post line.
+        exception += "   {}| {}".format(line + 1, code[line])
+    return exception

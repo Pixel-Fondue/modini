@@ -2,12 +2,26 @@
 import sys
 import re
 import lx
-import PySide
-from PySide import QtGui, QtCore
-from PySide.QtGui import QColor, QSyntaxHighlighter, QPlainTextEdit
-from PySide.QtCore import QRegExp, Qt
+
+try:
+    from PySide.QtCore import Qt, QRegExp, QRect, QSize
+    from PySide.QtGui import QStringListModel
+    from PySide.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
+                              QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
+                              QTextCharFormat)
+    from PySide.QtGui import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
+                              QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
+                              QMenu, QAction, QCompleter, QTextEdit)
+except:
+    from PySide2.QtCore import Qt, QRegExp, QStringListModel, QRect, QSize
+    from PySide2.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
+                               QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
+                               QTextCharFormat)
+    from PySide2.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
+                                   QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
+                                   QMenu, QAction, QCompleter, QTextEdit)
 import pydoc
-from pymop.preferences import Styles
+from pymop.preferences import Styles, SWAP_DICT
 
 ICONSIZE = 22
 FN_CTRLKEYNAME = "Ctrl"
@@ -48,7 +62,7 @@ class ScriptInputWidget(QPlainTextEdit):
             self.font_size = 9
             self.font_name = "Consolas"
             self.font_fallback = "Arial"
-        self.setSizePolicy(PySide.QtGui.QSizePolicy.Expanding, PySide.QtGui.QSizePolicy.Expanding)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
         # Setup line numbers
         self.line_number_area = LineNumberArea(self, parent=self)
@@ -57,11 +71,11 @@ class ScriptInputWidget(QPlainTextEdit):
         self.set_font_size()
 
         # Setup completer
-        self.completer = PySide.QtGui.QCompleter(self)
+        self.completer = QCompleter(self)
         self.completer.setWidget(self)
-        self.completer.setCompletionMode(PySide.QtGui.QCompleter.UnfilteredPopupCompletion)
-        self.completer.setCaseSensitivity(PySide.QtCore.Qt.CaseSensitive)
-        self.completer.setModel(PySide.QtGui.QStringListModel())
+        self.completer.setCompletionMode(QCompleter.UnfilteredPopupCompletion)
+        self.completer.setCaseSensitivity(Qt.CaseSensitive)
+        self.completer.setModel(QStringListModel())
         self.completer.setMaxVisibleItems(12)
         # Setup connections
         self.cursorPositionChanged.connect(self.highlightCurrentLine)
@@ -94,6 +108,20 @@ class ScriptInputWidget(QPlainTextEdit):
         # Update the show tabs preference
         lx.command("user.value", name="pyMop.tabs", value=tabs)
 
+    def convert_tabs(self, to_spaces=True):
+        # Get the code
+        code = self.toPlainText()
+        if to_spaces:
+            code = code.replace("\t", "    ")
+        else:
+            code = code.replace("    ", "\t")
+        # Get current scroll
+        cur_scroll = self.verticalScrollBar().value()
+        # Replace the code
+        self.setPlainText(code)
+        # Make sure scroll is the same
+        self.verticalScrollBar().setValue(cur_scroll)
+
     def line_number_width(self):
         """Calculates the width of the line number area based on the amount of lines.
 
@@ -103,14 +131,12 @@ class ScriptInputWidget(QPlainTextEdit):
         if not self.show_line_numbers:
             return 0
 
-        digits = 1
+        # Get the highest block count.
         max_num = max(1, self.blockCount())
-        while max_num >= 10:
-            max_num /= 10
-            digits += 1
-
-        space = 5 + self.fontMetrics().width(str(self.font_size)) * digits + 3
-        return space
+        # Get the pixel width of the number as a string.
+        space = self.fontMetrics().width(str(max_num))
+        # Add 8 pixels for padding.
+        return space + 8
 
     def update_line_number_width(self):
         self.setViewportMargins(self.line_number_width(), 0, 0, 0)
@@ -132,15 +158,15 @@ class ScriptInputWidget(QPlainTextEdit):
 
     def resizeEvent(self, event):
         """Override: Resizes the line number area if the main window is updated."""
-        PySide.QtGui.QPlainTextEdit.resizeEvent(self, event)
+        QPlainTextEdit.resizeEvent(self, event)
         # Get the current size of the window.
         rect = self.contentsRect()
         self.line_number_area.setGeometry(
-            PySide.QtCore.QRect(rect.left(), rect.top(), self.line_number_width(), rect.height()))
+            QRect(rect.left(), rect.top(), self.line_number_width(), rect.height()))
 
     def line_number_paint_event(self, event):
         """Paints the line number area based on the current, error and normal."""
-        painter = QtGui.QPainter(self.line_number_area)
+        painter = QPainter(self.line_number_area)
         width = self.line_number_area.width()
         height = self.line_number_area.height()
         block = self.firstVisibleBlock()
@@ -150,7 +176,7 @@ class ScriptInputWidget(QPlainTextEdit):
         currentLine = self.document().findBlock(self.textCursor().position()).blockNumber()
 
         font = painter.font()
-        painter.setPen(self.palette().color(QtGui.QPalette.Text))
+        painter.setPen(self.palette().color(QPalette.Text))
 
         painter.fillRect(0, 0, width, height, QColor(52, 63, 65))
         while block.isValid() and top <= event.rect().bottom():
@@ -170,7 +196,7 @@ class ScriptInputWidget(QPlainTextEdit):
                 # Paint the line number
                 number = str(blockNumber + 1)
                 painter.drawText(0, top, width - 3, self.fontMetrics().height(),
-                                 QtCore.Qt.AlignRight, number)
+                                 Qt.AlignRight, number)
             # Move to the next block
             block = block.next()
             top = bottom
@@ -182,10 +208,10 @@ class ScriptInputWidget(QPlainTextEdit):
         extra_selections = []
 
         if self.show_error and not self.isReadOnly():
-            selection = PySide.QtGui.QTextEdit.ExtraSelection()
+            selection = QTextEdit.ExtraSelection()
 
             selection.format.setBackground(LINE_HIGHLIGHT_COLOR)
-            selection.format.setProperty(PySide.QtGui.QTextFormat.FullWidthSelection, True)
+            selection.format.setProperty(QTextFormat.FullWidthSelection, True)
             selection.cursor = self.textCursor()
             selection.cursor.clearSelection()
 
@@ -198,12 +224,12 @@ class ScriptInputWidget(QPlainTextEdit):
         extra_selections = []
         if self.show_error and not self.isReadOnly():
             if self.error_line != 0:
-                selection = QtGui.QTextEdit.ExtraSelection()
+                selection = QTextEdit.ExtraSelection()
 
                 selection.format.setBackground(LINE_HIGHLIGHT_ERROR_COLOR)
-                selection.format.setProperty(QtGui.QTextFormat.OutlinePen,
-                                             QtGui.QPen(PySide.QtGui.QColor(127, 0, 0, 0)))
-                selection.format.setProperty(QtGui.QTextFormat.FullWidthSelection, True)
+                selection.format.setProperty(QTextFormat.OutlinePen,
+                                             QPen(QColor(127, 0, 0, 0)))
+                selection.format.setProperty(QTextFormat.FullWidthSelection, True)
 
                 pos = self.document().findBlockByLineNumber(int(self.error_line) - 1).position()
                 cursor = self.textCursor()
@@ -222,13 +248,13 @@ class ScriptInputWidget(QPlainTextEdit):
             event (QtCore.QEvent.KeyPress): The keypress event.
         """
         if sys.platform == "darwin":
-            ctrl_toggled = ((event.modifiers() & QtCore.Qt.MetaModifier) != 0) or (
-                    (event.modifiers() & QtCore.Qt.ControlModifier) != 0)
+            ctrl_toggled = ((event.modifiers() & Qt.MetaModifier) != 0) or (
+                    (event.modifiers() & Qt.ControlModifier) != 0)
         else:
-            ctrl_toggled = ((event.modifiers() & QtCore.Qt.ControlModifier) != 0)
+            ctrl_toggled = ((event.modifiers() & Qt.ControlModifier) != 0)
 
-        alt_toggled = ((event.modifiers() & QtCore.Qt.AltModifier) != 0)
-        shift_toggled = ((event.modifiers() & QtCore.Qt.ShiftModifier) != 0)
+        alt_toggled = ((event.modifiers() & Qt.AltModifier) != 0)
+        shift_toggled = ((event.modifiers() & Qt.ShiftModifier) != 0)
         pressed_key = event.key()
 
         # Get completer state
@@ -238,25 +264,25 @@ class ScriptInputWidget(QPlainTextEdit):
         if self.completer_showing:
             caret = self.textCursor()
             # If we're hitting enter, do completion
-            if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
+            if pressed_key == Qt.Key_Return or pressed_key == Qt.Key_Enter:
                 self.insert_completion(self.current_completion)
                 self.current_completion = ""
                 self.completer.popup().hide()
                 self.completer_showing = False
 
             # If you're hitting right or escape, hide the popup
-            elif pressed_key == QtCore.Qt.Key_Right or pressed_key == QtCore.Qt.Key_Escape:
+            elif pressed_key == Qt.Key_Right or pressed_key == Qt.Key_Escape:
                 self.completer.popup().hide()
                 self.completer_showing = False
             # If you hit tab, escape or ctrl-space, hide the completer
-            elif pressed_key == QtCore.Qt.Key_Tab or pressed_key == QtCore.Qt.Key_Escape or \
-                    (ctrl_toggled and pressed_key == QtCore.Qt.Key_Space):
+            elif pressed_key == Qt.Key_Tab or pressed_key == Qt.Key_Escape or \
+                    (ctrl_toggled and pressed_key == Qt.Key_Space):
                 self.current_completion = ""
                 self.completer.popup().hide()
                 self.completer_showing = False
             # If none of the above, update the completion model
             else:
-                QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                QPlainTextEdit.keyPressEvent(self, event)
                 # Edit completion model
                 col_num = caret.columnNumber()
                 pos_num = caret.position()
@@ -279,61 +305,58 @@ class ScriptInputWidget(QPlainTextEdit):
             return
 
         # Handle tab key, if Shift and TAb are selected, on some systems shows up as 16777218
-        if shift_toggled and pressed_key == QtCore.Qt.Key_Tab or pressed_key == 16777218:
+        if shift_toggled and pressed_key == Qt.Key_Tab or pressed_key == 16777218:
             self.decrease_indentation_selected()
             return
 
         # Add auto indent on enter if ':' is the last character of the previous line
-        if pressed_key == QtCore.Qt.Key_Return or pressed_key == QtCore.Qt.Key_Enter:
+        if pressed_key == Qt.Key_Return or pressed_key == Qt.Key_Enter:
             # If shift is held, execute the selected line only
             if shift_toggled:
                 return
             else:
-                QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                QPlainTextEdit.keyPressEvent(self, event)
 
             caret = self.textCursor()
-            caret.movePosition(PySide.QtGui.QTextCursor.Up)
-            previousLine = caret.block().text().rstrip()
+            caret.movePosition(QTextCursor.Up)
+            previousLine = caret.block().text()
 
+            # Match just the whitespace.
             previous_prefix = re.match(r"\s*", previousLine).group()
-            is_tab = "\t" in previous_prefix
-            if is_tab:
+            previous_tab_count = 0
+            # Check the count of tabs the previous line has.
+            if previousLine.startswith("\t"):
                 previous_tab_count = previous_prefix.count("\t")
-            else:
-                previous_tab_count = previous_prefix.count(" ")
-                if previous_tab_count:
-                    previous_tab_count /= 4
+            elif previousLine.startswith("    "):
+                previous_tab_count = previous_prefix.count("    ")
             # insert same amount of tabs to stay in line after hitting enter
-            if not previousLine.endswith(":"):
-                previous_tab_count -= 1
+            if previousLine.rstrip().endswith(":"):
+                previous_tab_count += 1
             # Insert the given amount of tabs
-            if is_tab:
-                self.insertPlainText("\t" * previous_tab_count)
-            else:
-                self.insertPlainText("    " * previous_tab_count)
+            self.insertPlainText(self.tab_value * previous_tab_count)
             return
 
         # Add support for increasing/decreasing indentation on selected
-        if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketLeft:
+        if ctrl_toggled and pressed_key == Qt.Key_BracketLeft:
             self.decrease_indentation_selected()
             return
 
-        if ctrl_toggled and pressed_key == QtCore.Qt.Key_BracketRight:
+        if ctrl_toggled and pressed_key == Qt.Key_BracketRight:
             self.increase_indentation_selected()
             return
 
         # Add support for commenting out selected code
-        if ctrl_toggled and pressed_key == PySide.QtCore.Qt.Key_Slash:
+        if ctrl_toggled and pressed_key == Qt.Key_Slash:
             self.comment_selected()
             return
 
         # Add support for copy/paste
-        if ctrl_toggled and (pressed_key == QtCore.Qt.Key_V or pressed_key == QtCore.Qt.Key_C):
-            QtGui.QPlainTextEdit.keyPressEvent(self, event)
+        if ctrl_toggled and (pressed_key == Qt.Key_V or pressed_key == Qt.Key_C):
+            QPlainTextEdit.keyPressEvent(self, event)
             return
 
         if not ctrl_toggled and not alt_toggled and not shift_toggled and \
-                pressed_key == QtCore.Qt.Key_Tab:
+                pressed_key == Qt.Key_Tab:
             # Get text cursor
             caret = self.textCursor()
 
@@ -350,13 +373,11 @@ class ScriptInputWidget(QPlainTextEdit):
             if len(all_code.split()) > 0:
                 # There is text in the editor
                 current_line = caret.block().text()
-
                 # If you're not at the end of the line just add a tab
                 if col_num < len(current_line):
                     # If there isn't a ')' directly to the right of the cursor add a tab
-                    if current_line[col_num:col_num + 1] != ')':
+                    if current_line[col_num:col_num + 1] != ")":
                         self.insertPlainText(self.tab_value)
-                        #QtGui.QPlainTextEdit.keyPressEvent(self, event)
                         return
                     # Else show the completer
                     else:
@@ -382,11 +403,11 @@ class ScriptInputWidget(QPlainTextEdit):
 
             # ...else just add in a tab
             else:
-                QtGui.QPlainTextEdit.keyPressEvent(self, event)
+                QPlainTextEdit.keyPressEvent(self, event)
                 return
 
         # If we get to here just accept the keypress
-        QtGui.QPlainTextEdit.keyPressEvent(self, event)
+        QPlainTextEdit.keyPressEvent(self, event)
         return
 
     def comment_selected(self):
@@ -425,15 +446,15 @@ class ScriptInputWidget(QPlainTextEdit):
                 new_lines.append(altered_line)
 
         # Combine all sections
-        newSelected = "\n".join(new_lines)
+        new_selected = "\n".join(new_lines)
 
         # Replace text
         if selection_start == selection_end:
             # Delete current block before inserting
-            caret.select(QtGui.QTextCursor.BlockUnderCursor)
-            caret.insertText("\n" + newSelected)
+            caret.select(QTextCursor.BlockUnderCursor)
+            caret.insertText("\n" + new_selected)
         else:
-            caret.insertText(newSelected)
+            caret.insertText(new_selected)
 
         # If there was no selection, just move the cursor to the start of the line.
         if selection_start == selection_end:
@@ -444,10 +465,10 @@ class ScriptInputWidget(QPlainTextEdit):
         else:
             if mode == "commenting":
                 caret.setPosition(selection_start)
-                caret.setPosition(selection_end + altered_lines_count, QtGui.QTextCursor.KeepAnchor)
+                caret.setPosition(selection_end + altered_lines_count, QTextCursor.KeepAnchor)
             else:
                 caret.setPosition(selection_start)
-                caret.setPosition(selection_end - altered_lines_count, QtGui.QTextCursor.KeepAnchor)
+                caret.setPosition(selection_end - altered_lines_count, QTextCursor.KeepAnchor)
 
         self.setTextCursor(caret)
 
@@ -478,7 +499,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
         # Reselect
         caret.setPosition(sel_start)
-        caret.setPosition(sel_end + (len(selected_split)), PySide.QtGui.QTextCursor.KeepAnchor)
+        caret.setPosition(sel_end + (len(selected_split)), QTextCursor.KeepAnchor)
         self.setTextCursor(caret)
         return
 
@@ -517,147 +538,107 @@ class ScriptInputWidget(QPlainTextEdit):
         # Replace text
         if sel_start == sel_end:
             # Delete current block before inserting
-            caret.select(QtGui.QTextCursor.BlockUnderCursor)
+            caret.select(QTextCursor.BlockUnderCursor)
             caret.insertText("\n" + new_selected)
             return
         caret.insertText(new_selected)
 
         # Reselect
         caret.setPosition(sel_start)
-        caret.setPosition(sel_end - altered_lines_count, QtGui.QTextCursor.KeepAnchor)
+        caret.setPosition(sel_end - altered_lines_count, QTextCursor.KeepAnchor)
         self.setTextCursor(caret)
 
         return
 
-    def completions_for_token(self, token):
-        """Gets a list of modules that a token represents.
+    def parse_token(self, token):
+        """
 
         Args:
-            token (str): The token to search with.
+            token:
 
         Returns:
-            matchedModules (list): List of found modules.
+
         """
-        swap_dict = {"point_obj": "lxu.object.Point.", "poly_obj": "lxu.object.Polygon.",
-                     "map_obj": "lxu.object.MeshMap.", "mesh_obj": "lxu.object.Mesh.",
-                     "point_visitor_obj": "pymop_operator.point_visitor_obj.",
-                     "poly_visitor_obj": "pymop_operator.poly_visitor_obj.",
-                     "map_visitor_obj": "pymop_operator.map_visitor_obj.",
-                     "visitor_obj": "pymop_operator.visitor_obj.",
-                     "mesh_list": "__builtin__.list.", "curve_list": "__builtin__.list.",
-                     "particle_list": "__builtin__.list.", "user_channels": "__builtin__.dict.",
-                     "storage_obj": "lx.object.storage.", "Vector3": "modo.mathutils.Vector3.",
-                     "Matrix3": "modo.mathutils.Matrix3.", "Matrix4": "modo.mathutils.Matrix4.",
-                     "scene": "lxu.object.Scene.", "mop_matrix": "lx.object.Matrix.",
-                     "mop_item": "lxu.object.Item.", "falloff_list": "__builtin__.list.",
-                     "utils": "pymop.utils.", "MESH_SRV": "lxu.service.Mesh.",
-                     "SCENE_SRV": "lxu.service.Scene."}
+        base_mod = None
+        cur_mod = None
+        docs = None
+        if token.endswith("."):
+            token = token[:-1]
+            docs = False
+        elif token.endswith("?"):
+            token = token[:-1]
+            docs = True
+        elif token and token[-1] in ("(", ")", "{", "}", "[", "]"):
+            return []
 
-        def findModules(module_token):
-            # Make sure we have a string
-            if not isinstance(module_token, str):
-                return []
-            if module_token == "":
-                # if nothing to search for, show everything :)
-                return dict(sys.modules, **globals())
+        parts = None
+        if "." in token and token.replace(".", "", 1).isdigit() or token.isdigit():
+            # Get the digit type.
+            token = type(eval(token)).__name__
+            parts = [token]
+        elif "." in token:
+            parts = token.split(".")
+            base = parts.pop(0)
+            if base in SWAP_DICT:
+                # Check if first needs to be replaced
+                base = SWAP_DICT.get(base, base)
+                parts = [b for b in base.split(".") if b] + parts
             else:
-                # Check if search is in modules
-                found_module = sys.modules.get(module_token, [])
-                if not found_module:
-                    # If not found in modules check globals.
-                    found_module = globals().get(module_token, [])
-                return dir(found_module) if found_module else found_module
-
-        # if a tabbed item is predefined swap it out with it's defined class
-        token_split = token.split(".")[0]
-        if token_split in swap_dict:
-            completer_text = token.replace(token_split + ".", swap_dict[token_split])
+                parts = [base] + parts
         else:
-            completer_text = token
+            token = SWAP_DICT.get(token, token)
+            parts = [t for t in token.split(".") if t]
 
-        comp_split = completer_text.split(".")
-        # Get text before last dot
-        module_search = ".".join(comp_split[:-1])
-        # Get text after last dot
-        fragment_search = comp_split[-1] if comp_split[-1] != module_search else ""
-
-        # Get all the modules that match module search string
-        all_modules = findModules(module_search)
-
-        # If no modules found, do a dir
-        if not all_modules:
-            module_split = module_search.split(".")
-            if len(module_split) == 1:
-                matched_modules = []
-            else:
-                try:
-                    trimmed_module_search = '.'.join(module_split[:-1])
-                    module_dir = dir(getattr(sys.modules[trimmed_module_search], module_split[-1]))
-                    matched_modules = [
-                        x for x in module_dir if '__' not in x and x.startswith(fragment_search)]
-                except:
-                    matched_modules = []
-        else:
-            matched_modules = [
-                x for x in all_modules if '__' not in x and x.startswith(fragment_search)]
-
-        # Get the pymop module to search within.
-        mod = sys.modules.get("pymop_operator")
-        # If no modules were found, do a dir on the actual object using eval()
-        if not matched_modules:
-            # If the last character is a question mark, print the help string for this
-            # object to the script history output panel
-            if len(completer_text) > 1:
-                if completer_text.endswith("?") and completer_text[-2] != ")":
-                    completer_text = swap_dict.get(completer_text[:-1], completer_text[:-1])
-                    if completer_text.endswith("."):
-                        completer_text = completer_text[:-1]
-                    module = None
-                    try:
-                        cur_op = mod
-                        # If completer has namespace separation, iterate each ns.
-                        for sub in completer_text.split("."):
-                            cur_op = getattr(cur_op, sub)
-                        module = cur_op
-                    except (AttributeError, SyntaxError):
-                        try:
-                            # If getattr fails, try to just evaluate the text.
-                            module = eval("mod.%s" % completer_text)
-                        except (AttributeError, SyntaxError):
-                            try:
-                                module = eval(completer_text)
-                            except (AttributeError, SyntaxError):
-                                pass
-
-                    if module:
-                        # Get help string
-                        help_string = pydoc.plain(pydoc.render_doc(module))
-                        # display the window
-                        comp_name = "Docstring Viewer: ({})".format(completer_text)
-                        window = PyMopDocstring(docstring=help_string, name=comp_name,
-                                                parent=self.editor)
+        # Cycle through modules
+        if len(parts) > 1:
+            base = parts.pop(0)
+            base_mod = sys.modules.get(base)
+            cur_mod = base_mod
+            for part in parts:
+                if part:
+                    if hasattr(cur_mod, part):
+                        cur_mod = getattr(cur_mod, part)
+                    elif part == parts[-1]:
+                        if part.startswith("_"):
+                            # Include private attributes.
+                            return [x for x in dir(cur_mod) if x.startswith(part)]
+                        else:
+                            # If this is the last part and we don't have a match, return a list.
+                            return [x for x in dir(cur_mod) if "__" not in x and x.startswith(part)]
+                    else:
                         return []
-
-            # For safety measures, don't evaluate when string contains brackets
-            has_brackets = ")" in module_search or "]" in module_search
-            found_python_object = None
-            if not has_brackets:
-                try:
-                    found_python_object = eval(".".join(("mod", module_search)))
-                except (AttributeError, SyntaxError):
-                    pass
-                if found_python_object:
-                    matched_modules = [x for x in dir(found_python_object) if
-                                       "__" not in x and x.startswith(fragment_search)]
-
-        return matched_modules
+        elif len(parts) == 1:
+            part = parts[0]
+            cur_mod = sys.modules.get(part)
+            if not cur_mod:
+                if part.startswith("\"") and part.endswith("\""):
+                    # This is a string
+                    cur_mod = sys.modules.get("string")
+                else:
+                    all_modules = {}
+                    all_modules.update(sys.modules)
+                    all_modules.update(globals())
+                    all_modules.update(SWAP_DICT)
+                    all_modules.update(__builtins__)
+                    return [x for x in all_modules.keys() if
+                            "__" not in x and x.startswith(part)]
+        if docs and cur_mod:
+            # Get help string
+            help_string = pydoc.plain(pydoc.render_doc(cur_mod))
+            # display the window
+            comp_name = "Docstring Viewer: ({})".format(token)
+            window = PyMopDocstring(docstring=help_string, name=comp_name,
+                                    parent=self.editor)
+        elif cur_mod:
+            return [a for a in dir(cur_mod) if not a.startswith("__")]
+        return []
 
     def complete_token_under_cursor(self, token):
 
         # Clean token
         token = token.lstrip().rstrip()
 
-        completion_list = self.completions_for_token(token)
+        completion_list = self.parse_token(token)
         if not len(completion_list):
             return
 
@@ -715,7 +696,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             "curve_list", "user_channels", "particle_list", "scene_time", "MESH_SRV", "SCENE_SRV",
             "point_visitor_obj", "poly_visitor_obj", "map_visitor_obj", "visitor_obj", "Vector3",
             "sel_mode", "sel_type", "scene", "mop_item", "falloff_list", "utils", "lxu", "json",
-            "mop_matrix",
+            "edge_visitor_obj", "mop_matrix", "log", "log_parent", "log_child",
         ]
 
         # preDefined Functions
@@ -785,18 +766,28 @@ class PythonHighlighter(QSyntaxHighlighter):
         if not in_multiline:
             in_multiline = self.match_multiline(text, *self.tri_double)
 
+        for exp, flag, style in self.white_space_rules:
+            index = exp.indexIn(text, 0)
+
+            while index >= 0:
+                # We actually want the index of the nth match
+                index = exp.pos(flag)
+                length = len(exp.cap(flag))
+                self.setFormat(index, length, style)
+                index = exp.indexIn(text, index + length)
+
     def format(self, color, style="", name=None):
         # Return a QTextCharFormat with the given attributes.
         if name:
-            _color = PySide.QtGui.QColor()
+            _color = QColor()
             _color.setNamedColor(color)
         else:
             _color = color
 
-        _format = PySide.QtGui.QTextCharFormat()
+        _format = QTextCharFormat()
         _format.setForeground(_color)
         if "bold" in style:
-            _format.setFontWeight(PySide.QtGui.QFont.Bold)
+            _format.setFontWeight(QFont.Bold)
         if "italic" in style:
             _format.setFontItalic(True)
 
@@ -848,7 +839,6 @@ class PythonHighlighter(QSyntaxHighlighter):
         rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.pre_funk]
         rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.built_ins]
         rules += [(r"%s" % o, 0, self.STYLES["operator"]) for o in self.operators]
-        rules += [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.white_space]
         rules += [(r"%s" % b, 0, self.STYLES["brace"]) for b in self.braces]
 
         # All other rules
@@ -866,15 +856,18 @@ class PythonHighlighter(QSyntaxHighlighter):
             # 'class' followed by an identifier
             (r"\bclass\b\s*(\w+)", 1, self.STYLES["class"]),
 
-            # From '#' until a newline
-            (r"#[^\n]*", 0, self.STYLES["comment"]),
-
             # Numeric literals
             (r"\b[+-]?[0-9]+[lL]?\b", 0, self.STYLES["numbers"]),
             (r"\b[+-]?0[xX][0-9A-Fa-f]+[lL]?\b", 0, self.STYLES["numbers"]),
             (r"\b[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b", 0, self.STYLES["numbers"]),
+
+            # From '#' until a newline
+            (r"#[^\n]*", 0, self.STYLES["comment"]),
         ]
 
+        # Add Whitespace last so that we arent recoloring it with another.
+        w_rules = [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.white_space]
+        self.white_space_rules = [(QRegExp(pat), index, fmt) for (pat, index, fmt) in w_rules]
         # Build a QRegExp for each pattern
         self.rules = [(QRegExp(pat), index, fmt) for (pat, index, fmt) in rules]
 
@@ -921,7 +914,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             return False
 
 
-class PyMopDocstring(QtGui.QMainWindow):
+class PyMopDocstring(QMainWindow):
 
     def __init__(self, docstring, name=None, parent=None):
         super(PyMopDocstring, self).__init__(parent)
@@ -930,7 +923,7 @@ class PyMopDocstring(QtGui.QMainWindow):
             # Make the window stay on top (only needed on mac)
             self.setWindowFlags(self.windowFlags() | Qt.Tool)
         # Create new window to display the docstring.
-        docstring_edit = QtGui.QPlainTextEdit()
+        docstring_edit = QPlainTextEdit()
         docstring_edit.setPlainText(docstring)
         self.setCentralWidget(docstring_edit)
         if name:
@@ -939,7 +932,7 @@ class PyMopDocstring(QtGui.QMainWindow):
 
 
 # line Numbers
-class LineNumberArea(PySide.QtGui.QWidget):
+class LineNumberArea(QWidget):
     def __init__(self, script_input_widget, parent=None):
         super(LineNumberArea, self).__init__(parent)
 
@@ -948,7 +941,7 @@ class LineNumberArea(PySide.QtGui.QWidget):
                            "background-color: %s;" % LINE_EDITOR_BKGND_COLOR)
 
     def sizeHint(self):
-        return PySide.QtCore.QSize(self._scriptInputWidget.line_number_width(), 0)
+        return QSize(self._scriptInputWidget.line_number_width(), 0)
 
     def paintEvent(self, event):
         self._scriptInputWidget.line_number_paint_event(event)

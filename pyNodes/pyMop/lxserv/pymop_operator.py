@@ -12,7 +12,8 @@ from modo.mathutils import Vector3, Matrix3, Matrix4
 
 import pymop
 from pymop import utils
-from pymop.preferences import SERVER_NAME, Types, Channels, Schematic as SCHEM
+from pymop.log import ModiniLog, LogTypes
+from pymop.preferences import SERVER_NAME, LOG_NAME, Types, Channels, Schematic as SCHEM
 from pymop.particles import ParticleSoup
 from pymop.schematic import bless_schematics
 from pymop.visitors import (PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor,
@@ -25,6 +26,7 @@ WRITE = lx.symbol.fECHAN_WRITE
 MESH_SRV = lx.service.Mesh()
 VALUE_SRV = lxu.service.Value()
 SCENE_SRV = lxu.service.Scene()
+LOG_SRV = lx.service.Log()
 user_channel = namedtuple("user_channel", "index symbol name storage type")
 
 
@@ -93,7 +95,7 @@ class PyMeshOperation(lxifc.MeshOperation):
     """ The MeshOperation is where the magic happens. We have worked hard to get here. """
 
     def __init__(self):
-
+        self.logger = ModiniLog(LOG_NAME)
         self._pythonCode = ""
         self.input_mesh_matrix = None
         self.channel_dict = {}
@@ -161,6 +163,9 @@ class PyMeshOperation(lxifc.MeshOperation):
         map_visitor_obj = PyMopMapVisitor
         visitor_obj = PyMopVisitor
 
+        # Prep logging info for printing to the event log
+        log = self.logger.log
+
         # Prep variables for editor
         scene = self._scene
         scene_time = self._Time
@@ -174,8 +179,10 @@ class PyMeshOperation(lxifc.MeshOperation):
         mop_matrix = utils.get_mesh_matrix(mesh_obj, scene_time, user_channels.get("useWorldXfrm"))
 
         try:
+            # Update the locals/globals. This will better allow evaluation fo some nested methods.
+            d = dict(locals(), **globals())
             # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
-            exec self._pythonCode
+            exec(self._pythonCode, d, d)
 
             # By default we just update the mesh. Users may need to update other aspects in
             # their own code.
@@ -185,13 +192,17 @@ class PyMeshOperation(lxifc.MeshOperation):
             utils.set_line(mop_item.Ident(), 0)
 
         except Exception as e:
-            # If we run into an error we need to alert the user and show the error in the
+            # If we run into an error we need to alert the user and show the error in the.
             error = traceback.format_exc()
             # Try to parse the error and set the error line.
             error_line = utils.parse_error(error)
             # Print info to console.
-            lx.out("Error: ({})".format(mop_item.UniqueName()))
-            lx.out(traceback.format_exc())
+            header = "Error on line {}: ({})".format(error_line, mop_item.UniqueName())
+            except_log = log(header, LogTypes.MSG_ERROR)
+            # Print the line that has the error.
+            log(utils.get_code_block(error_line, self._rawCode), parent=except_log)
+            # Print the exception.
+            log("Exception:\n{}".format(e), parent=except_log)
             # If editor is open highlight the line.
             utils.set_line(mop_item.Ident(), error_line)
 
@@ -388,7 +399,12 @@ class PyMopModifier(lxifc.Modifier):
         mesh_op._item = self._item
         mesh_op._scene = self._scene
         code = self._attr.GetString(self.idx_code)
-        mesh_op._pythonCode = code if code else None
+
+        if code:
+            # Store the code for line error
+            mesh_op._rawCode = code.split("\n")
+            # Compile the code to be run by this operator.
+            mesh_op._pythonCode = compile(code, "pymop", "exec")
 
         # User Values
         # List objects for Mesh inputs
@@ -528,7 +544,8 @@ graph_list = bless_schematics()
 
 # When adding graphs to the node a modifier server needs the list to be joined by a space " "
 tags = {lx.symbol.sMOD_TYPELIST: SERVER_NAME,
-        lx.symbol.sMOD_GRAPHLIST: " ".join(graph_list)}
+        lx.symbol.sMOD_GRAPHLIST: " ".join(graph_list),
+        lx.symbol.sSRV_LOGSUBSYSTEM: LOG_NAME}
 lx.bless(PyMopServer, SERVER_NAME, tags)
 
 # When adding graphs to the node a package needs the list to be joined by a semicolon ";"

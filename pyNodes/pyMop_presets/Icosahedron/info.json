@@ -1,0 +1,25 @@
+{
+    "channels": {
+        "size": {
+            "index": 5,
+            "mode_id": 0,
+            "name": "Size",
+            "type_name": "distance",
+            "value": 2.0,
+            "mode": "scalar",
+            "type": 2
+        },
+        "info": {
+            "index": 6,
+            "mode_id": 0,
+            "name": "Info",
+            "type_name": "boolean",
+            "value": 1,
+            "mode": "scalar",
+            "type": 1
+        }
+    },
+    "message": "",
+    "notes": "",
+    "modo": "13.2v1"
+}

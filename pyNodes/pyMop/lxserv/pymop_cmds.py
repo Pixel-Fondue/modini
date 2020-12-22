@@ -141,7 +141,7 @@ class SetPythonCode(lxu.command.BasicCommand):
             try:
                 utils.set_channel(item, "code", code)
             except Exception as e:
-                print e
+                print(e)
 
 
 class SetErrorLine(lxu.command.BasicCommand):
