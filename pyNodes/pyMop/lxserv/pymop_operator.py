@@ -399,8 +399,7 @@ class PyMopModifier(lxifc.Modifier):
         mesh_op._item = self._item
         mesh_op._scene = self._scene
         code = self._attr.GetString(self.idx_code)
-        # If we are printing in the editor, replace it with log
-        code = code.replace("print(", "log(")
+
         if code:
             # Store the code for line error
             mesh_op._rawCode = code.split("\n")

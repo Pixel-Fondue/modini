@@ -319,19 +319,20 @@ class ScriptInputWidget(QPlainTextEdit):
 
             caret = self.textCursor()
             caret.movePosition(QTextCursor.Up)
-            previousLine = caret.block().text().rstrip()
+            previousLine = caret.block().text()#.rstrip()
 
+            # Match just the whitespace.
             previous_prefix = re.match(r"\s*", previousLine).group()
             is_tab = "\t" in previous_prefix
             if is_tab:
                 previous_tab_count = previous_prefix.count("\t")
             else:
-                previous_tab_count = previous_prefix.count(" ")
-                if previous_tab_count:
-                    previous_tab_count /= 4
+                previous_tab_count = previous_prefix.count("    ")
+                # if previous_tab_count:
+                #     previous_tab_count /= 4
             # insert same amount of tabs to stay in line after hitting enter
-            if not previousLine.endswith(":"):
-                previous_tab_count -= 1
+            if previousLine.rstrip().endswith(":"):
+                previous_tab_count += 1
             # Insert the given amount of tabs
             if is_tab:
                 self.insertPlainText("\t" * previous_tab_count)
@@ -602,8 +603,12 @@ class ScriptInputWidget(QPlainTextEdit):
                     if hasattr(cur_mod, part):
                         cur_mod = getattr(cur_mod, part)
                     elif part == parts[-1]:
-                        # If this is the last part and we don't have a match, return a list.
-                        return [x for x in dir(cur_mod) if "__" not in x and x.startswith(part)]
+                        if part.startswith("_"):
+                            # Include private attributes.
+                            return [x for x in dir(cur_mod) if x.startswith(part)]
+                        else:
+                            # If this is the last part and we don't have a match, return a list.
+                            return [x for x in dir(cur_mod) if "__" not in x and x.startswith(part)]
                     else:
                         return []
         elif len(parts) == 1:
@@ -765,6 +770,16 @@ class PythonHighlighter(QSyntaxHighlighter):
         if not in_multiline:
             in_multiline = self.match_multiline(text, *self.tri_double)
 
+        for exp, flag, style in self.white_space_rules:
+            index = exp.indexIn(text, 0)
+
+            while index >= 0:
+                # We actually want the index of the nth match
+                index = exp.pos(flag)
+                length = len(exp.cap(flag))
+                self.setFormat(index, length, style)
+                index = exp.indexIn(text, index + length)
+
     def format(self, color, style="", name=None):
         # Return a QTextCharFormat with the given attributes.
         if name:
@@ -828,7 +843,6 @@ class PythonHighlighter(QSyntaxHighlighter):
         rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.pre_funk]
         rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.built_ins]
         rules += [(r"%s" % o, 0, self.STYLES["operator"]) for o in self.operators]
-        rules += [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.white_space]
         rules += [(r"%s" % b, 0, self.STYLES["brace"]) for b in self.braces]
 
         # All other rules
@@ -855,6 +869,9 @@ class PythonHighlighter(QSyntaxHighlighter):
             (r"#[^\n]*", 0, self.STYLES["comment"]),
         ]
 
+        # Add Whitespace last so that we arent recoloring it with another.
+        w_rules = [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.white_space]
+        self.white_space_rules = [(QRegExp(pat), index, fmt) for (pat, index, fmt) in w_rules]
         # Build a QRegExp for each pattern
         self.rules = [(QRegExp(pat), index, fmt) for (pat, index, fmt) in rules]
 
