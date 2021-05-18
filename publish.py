@@ -8,8 +8,8 @@ from pymop import utils, __version__
 """
 LPK info: 
 Paths must be present: 
-C:\Users\shawn\AppData\Roaming\Assets
-C:\Users\shawn\AppData\Roaming\Samples
+C:\\Users\shawn\AppData\Roaming\Assets
+C:\\Users\shawn\AppData\Roaming\Samples
 """
 
 KIT_KEY = "pythonMeshOp_Dev"
@@ -108,7 +108,7 @@ for build in build_types:
                 lpk.write(kit_file_abs, kit_file)
             elif kit_file.endswith(".py") and build[1] and "presets" not in kit_file_abs:
                 # Compile the python file
-                py_compile.compile(kit_file_abs)
+                py_compile.compile(kit_file_abs, kit_file_abs + "c")
                 # Get the compiled versions. .py -> .pyc
                 kit_file = kit_file + "c"
                 kit_file_abs = kit_file_abs + "c"
