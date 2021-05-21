@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 from shutil import rmtree
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -11,6 +12,8 @@ Paths must be present:
 C:\\Users\shawn\AppData\Roaming\Assets
 C:\\Users\shawn\AppData\Roaming\Samples
 """
+version_info = sys.version_info
+python_version = "{}.{}".format(version_info.major, version_info.minor)
 
 KIT_KEY = "pythonMeshOp_Dev"
 VER_KEY = "pyMop_Version"
@@ -73,7 +76,7 @@ for build in build_types:
     # Format the type name (indie, pro, source)
     build_name = "_".join((kit_name, build[0]))
     # Format the name of the lpk package.
-    lpk_name = build_name+"_"+__version__+".lpk"
+    lpk_name = "{}_{}_py{}.lpk".format(build_name, __version__, python_version)
     # Get the full path.
     lpk_path = os.path.join(build_dir, lpk_name)
     # Update the index.xml
@@ -142,7 +145,8 @@ for preset in os.listdir(preset_path):
         with open(info_file, "r") as preset_info:
             preset_version = json.load(preset_info).get("version", "1.0")
         # Format the name of the lpk package.
-        lpk_name = preset + "_" + preset_version + ".lpk"
+        lpk_name = "{}_{}.lpk".format(preset, preset_version)
+        # Remove any spaces
         lpk_name = lpk_name.replace(" ", "_")
         # Get the full path.
         lpk_path = os.path.join(preset_build_dir, lpk_name)
