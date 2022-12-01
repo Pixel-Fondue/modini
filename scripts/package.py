@@ -31,7 +31,7 @@ def package(kit: ModiniKit):
         kit_prod = f"{kit.name}_{build_type[0]}"
         print("Building:", kit_prod)
         # Build the index.xml file
-        index_data = make_index(kit.name, kit.source, kit_files, message, comp=build_type[1])
+        index_data = make_index(kit.source, kit_files, message, comp=build_type[1])
         # Format the name of the lpk package.
         lpk_name = f"{kit_prod}_{kit.version}_py{python_version}.lpk"
         # Get the full path.
@@ -96,8 +96,7 @@ def package(kit: ModiniKit):
                 and not f.name.endswith(SKIP_TYPES)
             ]
             # Build the index.xml file
-            index_data = make_index(preset_dir.name, preset_dir, preset_files,
-                                    message=message, preset=preset_dir.name)
+            index_data = make_index(preset_dir, preset_files, message, preset=preset_dir.name)
             # Get the version of the preset
             with info_file.open('r') as preset_info:
                 preset_version = json.load(preset_info).get("version", "1.0")

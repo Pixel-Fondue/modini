@@ -366,7 +366,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         if (match):
             inputList = match.group(2).replace("\"", '').replace(' ', '')
 
-        lx.eval( SERVER_NAME+'.SetCode '+self.cMOD_Item.id+' {'+code+'}'+' {'+outputList+'}'+' {'+inputList+'}')
+        lx.eval(SERVER_NAME +'.SetCode ' + self.cMOD_Item.idx_op_id + ' {' + code + '}' + ' {' + outputList + '}' + ' {' + inputList + '}')
 
         self.TextEdit.setStyleSheet( self.StyleSaved )
 

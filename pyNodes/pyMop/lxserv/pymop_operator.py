@@ -1,9 +1,11 @@
 # python
+from typing import Tuple, Union
 import sys
 import math
 import json
 import traceback
 from collections import namedtuple
+
 import lx
 import lxifc
 import lxu
@@ -27,13 +29,14 @@ MESH_SRV = lx.service.Mesh()
 VALUE_SRV = lxu.service.Value()
 SCENE_SRV = lxu.service.Scene()
 LOG_SRV = lx.service.Log()
+Unknown = lx.object.Unknown
 user_channel = namedtuple("user_channel", "index symbol name storage type")
 
 
 class PyMopInstance(lxifc.PackageInstance):
     """ When creating any type of modifier, it is important to create an instance class to allow
         for multiple attachments of this modifier to objects in the scene. The way MODO works is
-        that each modifier is a single item per scene. When you ar adding an modifier to an object
+        that each modifier is a single item per scene. When you ar adding a modifier to an object
         you are just attaching a package. In order to attach the package multiple time we need to
         tell MODO the instance the package.
     """
@@ -41,27 +44,29 @@ class PyMopInstance(lxifc.PackageInstance):
 
 
 class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
-    """ The package is what gets attached to a the mesh as the mesh operator. This is what the
-        user interacts with and where we add the channels.
+    """The package is what gets attached to the mesh as the mesh operator.
+
+    Notes:
+        This is what the user interacts with and where we add the channels.
     """
 
-    def pkg_SetupChannels(self, add_chan):
+    def pkg_SetupChannels(self, add_chan: Unknown) -> None:
         """ Here we add channels using the lx.object.AddChannel object.
 
         Args:
-            add_chan (lx.object.unknown): The COM object of the add channel.
+            add_chan (unknown): The COM object of the add channel.
         """
-        # Cast the COM object into an lx AddChannel object.
+        # Cast the COM object into an AddChannel object.
         add_chan = lxu.object.AddChannel(add_chan)
         # Add Code channel
         add_chan.NewChannel("code", lx.symbol.sTYPE_STRING)
 
-    def cui_UIHints(self, name, chan_hint):
+    def cui_UIHints(self, name: str, chan_hint: Unknown):
         """ Updates the channel hint object.
 
         Args:
             name (str): The name of the channel to set the hit for.
-            chan_hint (lx.object.Unknown): The channel Hint Object.
+            chan_hint (Unknown): The channel Hint Object.
         """
         if name == "code":
             hints = lx.object.UIHints(chan_hint)
@@ -69,7 +74,7 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
             # Looks like 10 is the max.
             hints.TextLines(10)
 
-    def pkg_TestInterface(self, guid):
+    def pkg_TestInterface(self, guid: str) -> bool:
         """ This method is required so that nexus knows what instance of this package to support.
             Necessary to prevent query loops.
 
@@ -78,23 +83,24 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
             hopefully unique throughout all time and space."  - Foundry, SDK
 
         Returns:
-            guid_test (boolean): True or False
+            guid_test (bool): True or False
         """
         return lx.service.GUID().Compare(guid, lx.symbol.u_PACKAGEINSTANCE) == 0
 
-    def pkg_Attach(self):
+    def pkg_Attach(self) -> PyMopInstance:
         """ Attach calls out Instance class to create an instance of this package.
 
         Returns:
-            this.Instance(): An instance of this package.
+            (PyMopInstance): An instance of this package.
         """
         return PyMopInstance()
 
 
 class PyMeshOperation(lxifc.MeshOperation):
-    """ The MeshOperation is where the magic happens. We have worked hard to get here. """
+    """The MeshOperation is where the magic happens. We have worked hard to get here."""
 
     def __init__(self):
+        """Initialization of the Python Mesh Operator Node."""
         self.logger = ModiniLog(LOG_NAME)
         self._pythonCode = ""
         self.input_mesh_matrix = None
@@ -104,7 +110,7 @@ class PyMeshOperation(lxifc.MeshOperation):
         self.falloff_list = []
         self.particle_list = []
 
-    def user_vector_channels(self, chan_name, chan_type="XYZ"):
+    def user_vector_channels(self, chan_name: str, chan_type: str = "XYZ") -> Union[Tuple, Vector3]:
         """ Method to return the values of a vector type object. Since a vector is really three
             channels that are wrapped in one, you can't just get the value outright.
 
@@ -130,7 +136,7 @@ class PyMeshOperation(lxifc.MeshOperation):
                 chan_list.append(self.channel_dict.get(".".join((chan_name, char)), 0))
             return chan_list
 
-    def mop_Evaluate(self, mesh, sel_type, sel_mode):
+    def mop_Evaluate(self, mesh: Unknown, sel_type: str, sel_mode: int) -> None:
         """ Here is where we evaluate and edit the incoming mesh.
 
         Args:
@@ -184,7 +190,7 @@ class PyMeshOperation(lxifc.MeshOperation):
             # PyMop Secret Sauce. We just evaluate the code that was written in the editor.
             exec(self._pythonCode, d, d)
 
-            # By default we just update the mesh. Users may need to update other aspects in
+            # By default, we just update the mesh. Users may need to update other aspects in
             # their own code.
             mesh_obj.SetMeshEdits(lx.symbol.f_MESHEDIT_GEOMETRY)
 
@@ -206,7 +212,7 @@ class PyMeshOperation(lxifc.MeshOperation):
             # If editor is open highlight the line.
             utils.set_line(mop_item.Ident(), error_line)
 
-    def mop_SetTransform(self, matrix):
+    def mop_SetTransform(self, matrix: lx.object.Matrix):
         """ Method that MODO uses to return the matrix of the input geometry.
 
         Args:
@@ -235,13 +241,13 @@ class PyMopModifier(lxifc.Modifier):
         from. The server will be calling this class and passing in the item and its evaluation item.
     """
 
-    def __init__(self, item, item_eval):
+    def __init__(self, item: Unknown, item_eval: Unknown):
         """ Here is where we prep the Attributes and Evaluation object with the channels and their
             indices.
 
         Args:
-            item (lx.object.Unknown): The Item to the package is getting attached to
-            item_eval (lx.object.Unknown): The Evaluation object that also contains the attributes
+            item (Unknown): The Item to the package is getting attached to
+            item_eval (Unknown): The Evaluation object that also contains the attributes
         """
         self._attr = lx.object.Attributes(item_eval)
         self._eval = lx.object.Evaluation(item_eval)
@@ -351,15 +357,15 @@ class PyMopModifier(lxifc.Modifier):
             # Increment channel count
             self.chan_cnt += 1
 
-    def mod_Test(self, item, index):
+    def mod_Test(self, item: Unknown, index: int) -> bool:
         """ This method is used to test weather or not any graphs have changed and thus the Mesh
             Operator should update. This update is not the mesh operator itself but an update to
             what is being piped into the mesh operator. If a new item is linked to the node we must
             update in order for the mesh operator to be aware of the connection.
 
         Args:
-            item: The Item the package is applied to
-            index: The index of the package
+            item (Unknown): The Item the package is applied to
+            index (int): The index of the package
 
         Returns:
             (bool): True or False on weather or not the modifier should update its graphs
@@ -381,7 +387,7 @@ class PyMopModifier(lxifc.Modifier):
 
         return stayed_the_same
 
-    def mod_Evaluate(self):
+    def mod_Evaluate(self) -> None:
         """ Here is where we evaluate the modifier that will pass new and updated data into the
             mesh operator. We will need to create a value reference to write the data back into
             the mesh.
@@ -494,17 +500,17 @@ class PyMopServer(lxifc.EvalModifier):
         self.index = 0
         self.count = 0
 
-    def eval_Reset(self, scene):
+    def eval_Reset(self, scene: Unknown) -> None:
         """ Set the scene this modifier belongs to and reset the count for the Next() method.
 
         Args:
-            scene (lx.object.Unknown): The scene item.
+            scene (Unknown): The scene item.
         """
         self.scene = lx.object.Scene(scene)
         self.index = 0
         self.count = self.scene.ItemCount(self.itemType)
 
-    def eval_Next(self):
+    def eval_Next(self) -> Tuple[Union[lx.object.Item, int], int]:
         """ The Next function is called repeatedly until we return 0, this allows
             us to loop over the mesh operator items in the scene. We increment the
             index variable and for each item, we return the item object that should
@@ -523,18 +529,18 @@ class PyMopServer(lxifc.EvalModifier):
             self.index += 1
             return item, 0
 
-    def eval_Alloc(self, item, index, item_eval):
+    def eval_Alloc(self, item: Unknown, index: int, item_eval: Unknown) -> PyMopModifier:
         """ For each item, we allocate a nk_Modifier instance. create references to the channels it
             wants to read and write to, and cache the attributes interface needed to read their
             values during evaluation.
 
         Args:
-            item (lx.object.Unknown): The item to attach the instance to
+            item (Unknown): The item to attach the instance to
             index (int): The index of the instance
-            item_eval (lx.object.Unknown): The evaluation object
+            item_eval (Unknown): The evaluation object
 
         Returns:
-            (lx.object.Modifier): An instance of the pyMopModifier() class
+            (PyMopModifier): An instance of the pyMopModifier() class
         """
         return PyMopModifier(item, item_eval)
 

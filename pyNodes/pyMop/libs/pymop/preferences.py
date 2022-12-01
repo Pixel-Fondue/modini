@@ -1,10 +1,21 @@
 # Item names.
 import sys
+from dataclasses import dataclass
+from pathlib import Path
 
 SERVER_NAME = "modini.pyMeshOp"
 LOG_NAME = "pymop"
 
 
+@dataclass(frozen=True)
+class Paths(object):
+    KIT = Path(__file__).parent.parent.parent.resolve()
+    HELP = KIT / "help" / "help.py"
+    PRESETS = KIT / "presets"
+    ICONS = KIT / "Icons"
+
+
+@dataclass(frozen=True)
 class Schematic(object):
     """Schematic graph names."""
     MESH_GRAPH = "pyMOpMeshes"
@@ -17,6 +28,7 @@ class Schematic(object):
     FALL_NAME = "Falloff Inputs"
 
 
+@dataclass(frozen=True)
 class Channels(object):
     # Channel names.
     VALUE_NAME = "myStringValue"
@@ -27,6 +39,7 @@ class Channels(object):
     iIO_BYTE_READ = 1024
 
 
+@dataclass(frozen=True)
 class Styles(object):
     """Stylesheets for the script editor"""
     CODE_EDITOR = ("""
@@ -90,6 +103,7 @@ QPlainTextEdit{
 """
 
 
+@dataclass(frozen=True)
 class Types(object):
     """ Different Modo user channel types that could be added to pymop """
     double = ["float", "distance", "percent", "angle", "light", "time", "speed", "force", "mass",

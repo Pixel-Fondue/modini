@@ -25,11 +25,10 @@ def cleanup():
     Paths.build.mkdir(parents=True)
 
 
-def make_index(name: str, folder: Path, files: List[Path], message, preset=None, comp=False):
+def make_index(folder: Path, files: List[Path], message, preset=None, comp=False):
     """ Method to generate the body of an index.xml for packaging example files.
 
     Args:
-        name (str): The name of the kit.
         folder (Path): The name of the folder.
         files (list(Path)): List of files in the folder.
         message (str): The message to display to the user after installing the lpk.
@@ -46,20 +45,20 @@ def make_index(name: str, folder: Path, files: List[Path], message, preset=None,
     xml += '\n<package version="1000">'
     # No need to restart
     restart = 'NO' if preset else 'YES'
-    xml += f'\n\t<kit name="{name}" restart="{restart}">'
+    xml += f'\n\t<kit name="pythonMeshOp" restart="{restart}">'
     # For each file add target
     for kit_file in files:
         if preset:
             path_full = folder / "presets" / preset / kit_file.name
-            path_source = Path(name, path_full.relative_to(folder)).as_posix()
-            path_kit = path_full.relative_to(folder).as_posix()
+            path_source = Path("pythonMeshOp", kit_file.relative_to(folder.parent)).as_posix()
+            path_kit = kit_file.relative_to(folder).as_posix()
         else:
             if comp and \
                     "presets" not in kit_file.parts and \
                     kit_file.name.endswith('.py') and \
                     kit_file.name not in no_compile:
                 kit_file = kit_file.with_suffix('.pyc')
-            path_source = Path(name, kit_file.relative_to(folder)).as_posix()
+            path_source = Path("pythonMeshOp", kit_file.relative_to(folder)).as_posix()
             path_kit = kit_file.relative_to(folder).as_posix()
 
         xml += f'\n\t\t<source target="{path_source}">{path_kit}</source>'

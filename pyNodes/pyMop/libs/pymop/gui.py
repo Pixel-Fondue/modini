@@ -1,26 +1,29 @@
 #!/usr/bin/env python
+from typing import List, Tuple
 from zipfile import ZipFile, ZIP_DEFLATED
-from collections import OrderedDict
+from pathlib import Path
 import json
 import sys
 import os
 import lx
 import lxu
 import modo
+from lxu.object import Item
+
 try:
     from PySide.QtCore import Qt
     from PySide.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon)
     from PySide.QtGui import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
                               QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
                               QMenu, QAction)
-except:
+except ImportError:
     from PySide2.QtCore import Qt
     from PySide2.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon)
     from PySide2.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
                                    QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
                                    QMenu, QAction)
 
-from pymop.preferences import Styles
+from pymop.preferences import Styles, Paths
 from pymop import utils
 from pymop.editor import ScriptInputWidget, PythonHighlighter
 
@@ -31,86 +34,15 @@ SERVER_NAME = "PythonMeshOpEditor"
 utils.QT_APP = QApplication.instance()  # type: QApplication
 
 
-def get_main_window():
-    """Hacky method to loop over all QT windows and pick the main window to set as a parent.
-
-    Notes:
-        We should only need to do this once since the main window will never change. In this case we
-        can store Modo's main window and then call it later.
-
-    Returns:
-        top (QMainWindow): MODO's core window
-    """
-    # If we already have the main window, just return it.
-    if utils.MODO_MAIN:
-        return utils.MODO_MAIN
-
-    # Iterate over each top level widget and return the one that matches Modo's main window title.
-    for top in utils.QT_APP.topLevelWidgets():
-        # Double check to make sure there is no parent.
-        if top.parentWidget() is None:
-            # Get the windows title to compare against.
-            if '- modo' in top.windowTitle().lower():
-                # High chance this is the main Modo window so lets set the lx module and return it.
-                utils.MODO_MAIN = top
-                return utils.MODO_MAIN
-
-
-def get_editor_window(name, ident=None, doc=False):
-    """Method to get the editor window by name.
-
-    Args:
-        name (str): The name of the window to get.
-        ident (str): The ident of the item the editor belongs to.
-        doc (bool): If true, gets the documents
-
-    Returns:
-        (PyMopEditorGUI): The Editor window.
-    """
-    editor = utils.MODO_MAIN.findChild(QMainWindow, ident) if ident else None
-    if editor and not doc:
-        # If we just want the window that just got found.
-        return editor
-    if not editor:
-        for top in utils.QT_APP.topLevelWidgets():
-            if top.windowTitle() == "PyMOp Editor: " + name:
-                if doc:
-                    # If we want to find the code document, search for it.
-                    child = top.findChild(QPlainTextEdit, "code_editor")
-                    if child:
-                        return child
-                else:
-                    return top
-
-
-def set_editor_error(name, line):
-    """Method to set the line error of the given editor.
-
-    Args:
-        name (str): Name of the editor to set.
-        line (int): Line number to set error on.
-    """
-    editor = get_editor_window(name, doc=True)
-    if editor and line:
-        editor.error_line = int(line)
-        editor.highlightErrorLine()
-
-
-def close_all_windows():
-    # Loop over all windows
-    for top in utils.QT_APP.topLevelWidgets():  # type: QMainWindow
-        if top.windowTitle().startswith("PyMOp Editor"):
-            # Close the window
-            print("closing pymop window:", top.windowTitle())
-            top.close()
-
-
 class PyMopHelpGUI(QMainWindow):
-    """ The help window that will open when the user selects Help>Syntax in the menubar of the
-        editor window.
-    """
+    """The help window that will open when the user selects Help>Syntax in the editor menubar."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget = None):
+        """Initialization of the Help UI.
+
+        Args:
+            parent (QWidget): The widget to parent the window to.
+        """
         super(PyMopHelpGUI, self).__init__(parent)
         self.help_text = ""
 
@@ -156,20 +88,21 @@ class PyMopHelpGUI(QMainWindow):
 
         self.show()
 
-    def get_help(self):
-        """ Method to get and read the help file."""
-        self.help_text = utils.get_help()
+    def get_help(self) -> None:
+        """Method to get and read the help file."""
+        self.help_text = Paths.HELP.read_text()
 
 
 class PyMopEditorGUI(QMainWindow):
     """ The main window of the PyMop editor. """
 
-    def __init__(self, mop_item, parent=None, ident=None):
-        """ Initialization of the Main window.
+    def __init__(self, mop_item: Item, parent: QWidget = None, ident: str = None):
+        """ Initialization of the Main editor window.
 
         Args:
-            mop_item (lxu.object.Item): The item who's script we are editing.
+            mop_item (lxu.object.Item): The item whose script we are editing.
             parent (QWidget): The parent window to make sure the window stays up front.
+            ident (str): The identity to give the object.
         """
         super(PyMopEditorGUI, self).__init__(parent)
         self.parent = parent
@@ -177,16 +110,12 @@ class PyMopEditorGUI(QMainWindow):
         if ident:
             self.setObjectName(ident)
         # Setup window info
-        self.setWindowTitle("PyMOp Editor: {}".format(mop_item.UniqueName()))
+        self.setWindowTitle(f"PyMOp Editor: {mop_item.UniqueName()}")
         self.window().setAttribute(Qt.WA_DeleteOnClose, True)
         if sys.platform == "darwin":
             # Make the window stay on top (only needed on mac)
             self.setWindowFlags(self.windowFlags() | Qt.Tool)
 
-        # Get folders
-        py_mop_file = os.path.abspath(__file__)
-        self.preset_folder = utils.dir_walk(py_mop_file, 2, "presets")
-        self.icon_folder = utils.dir_walk(py_mop_file, 2, "icons")
         # Initialize self attributes
         self.current_status = None
         self.preset_list = None
@@ -200,9 +129,9 @@ class PyMopEditorGUI(QMainWindow):
         self.action_line_wrap = None
         self.action_whitespace = None
         self.action_use_tabs = None
-        self.init_text = """# python"""
-        self.code = self.init_text
-        self.mop_item = mop_item  # type: lxu.object.Item
+        self.init_text = """# python\n"""
+        self.code: str = self.init_text
+        self.mop_item: Item = mop_item
 
         # Check to see if the tags exist on the node
         utils.check_tags(self.mop_item)
@@ -275,14 +204,9 @@ class PyMopEditorGUI(QMainWindow):
         # Display the window
         self.show()
 
-    def get_presets(self):
+    def get_presets(self) -> None:
         """ Method the get a list of all presets in the preset folder."""
-        # return the directories in the presets folder
-        if os.path.isdir(self.preset_folder):
-            ex_dir_list = os.listdir(self.preset_folder)
-            # Check to see if preset is a directory
-            self.preset_list = [
-                x for x in ex_dir_list if (os.path.isdir(os.path.join(self.preset_folder, x)))]
+        self.preset_list = [p for p in Paths.PRESETS.iterdir() if p.is_dir()]
 
     @staticmethod
     def _print(test_edit):
@@ -357,75 +281,76 @@ class PyMopEditorGUI(QMainWindow):
 
     @staticmethod
     def update_py_mop():
-        """ Method to force an update to all pyMop items."""
+        """Method to force an update to all pyMop items."""
         scene = modo.Scene()
         # scene.EvalModReset('modini.pyMeshOp')
         scene.EvalModInvalidate("modini.pyMeshOp")
 
     @staticmethod
-    def make_index(folder, files, message):
+    def make_index(files: List[Tuple[Path, str, str]], message: str) -> str:
         """ Method to generate the body of an index.xml for packaging preset files.
 
         Args:
-            folder (str): The name of the folder.
-            files (list(str)): List of files in the folder.
+            files (list[tuple[Path]]): List of files in the folder.
             message (str): The message to display to the user after installing the lpk.
 
         Returns:
             xml (str): the generated index.xml template.
         """
         # Header
-        xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+        xml = '<?xml version="1.0" encoding="utf-8"?>'
         # Modo 10+
-        xml += "\n<package version=\"1000\">"
+        xml += '\n<package version="1000">'
         # No need to restart
-        xml += "\n\t<kit name=\"pythonMeshOp\" restart=\"NO\">"
+        xml += '\n  <kit name="pythonMeshOp" restart="NO">'
         # For each file add target
-        for file_name in files:
-            xml += ("\n\t\t<source target=\"pythonMeshOp/presets/%s/%s\">%s</source>" % (
-                folder, file_name, file_name))
-        xml += ("\n\t</kit>\n\t<message button=\"Help\">%s</message>\n</package>" % message)
+        for file_path, file_source, file_rel in files:
+            xml += f'\n    <source target="pythonMeshOp/presets/{file_source}">{file_rel}</source>'
+        xml += f'\n  </kit>\n  <message button="Help">{message}</message>\n</package>'
         # Return Text
         return xml
 
     def export_package(self, export_type="code"):
-        """ Method to export an preset as a .lxp file.
+        """ Method to export a preset as an .lxp file.
 
         Args:
             export_type (str): The type of export to do (code, preset).
         """
         if export_type == "preset":
             # Export an existing preset directory.
-            presets = os.listdir(self.preset_folder)
+            presets = [p.name for p in Paths.PRESETS.iterdir()]
             # Ask the user where the preset files are
             sel_preset, ok_to_save = QInputDialog.getItem(
-                self.input_widget, "Export Preset", "Select Preset", presets, editable=False)
+                self.input_widget, "Export Preset", "Select Preset", presets, editable=False
+            )
             if ok_to_save:
-                # If the user has selected an preset, ask where to save the .lpk file.
+                # If the user has selected a preset, ask where to save the .lpk file.
                 lpk_path = modo.dialogs.customFile(
                     "fileSave", "Export PyMop Package", ("Package", "Zip"),
                     ("Package File", "Zip File"), ext=("lpk", "zip"))
                 if lpk_path:
                     # If the user has chosen an export path, lets generate the lpk
-                    pre_files_list = []
-                    pre_file_app = pre_files_list.append
-                    pre_file_paths = []
-                    pre_file_paths_app = pre_file_paths.append
+                    # pre_files_list = []
+                    # pre_file_app = pre_files_list.append
+                    # pre_file_paths = []
+                    # pre_file_paths_app = pre_file_paths.append
 
-                    pre_directory = os.path.join(self.preset_folder, sel_preset)
-                    pre_sep = os.path.join("presets", sel_preset) + os.path.sep
+                    preset_files = []
+                    pre_directory = Paths.PRESETS / sel_preset
 
                     # Get All Files/Folders in preset
-                    for pre_root, pre_dirs, pre_files in os.walk(pre_directory):
-                        for name in pre_files:
-                            name_path = os.path.join(pre_root, name)
-                            pre_file_paths_app(name_path)
-                            # Add file and replace any \ characters with / for index.xml format.
-                            pre_file_app(name_path.split(pre_sep)[1].replace("\\", "/"))
+                    for pre_file in pre_directory.glob("**/*"):
+                        preset_files.append(
+                            (
+                                pre_file,
+                                pre_file.relative_to(pre_directory.parent).as_posix(),
+                                pre_file.relative_to(pre_directory).as_posix()
+                            )
+                        )
 
                     # Generate Index Data
                     install_msg = "Package will be available after you re-open the pyMop Editor."
-                    index_data = self.make_index(sel_preset, pre_files_list, install_msg)
+                    index_data = self.make_index(preset_files, install_msg)
 
                     # Since an lpk file is just a zip file containing all files and an index.xml
                     # file. We will write our files directly to a zip file.
@@ -434,51 +359,57 @@ class PyMopEditorGUI(QMainWindow):
                         lpk.writestr("index.xml", index_data)
                         # Iterate over each file that was in the preset directory and write it into
                         # the zip file.
-                        for index_id, pre_file in enumerate(pre_file_paths):
-                            lpk.write(pre_file, pre_files_list[index_id])
-
+                        for pre_file_source, pre_file_full, pre_file_rel in preset_files:
+                            lpk.write(pre_file_source, pre_file_rel)
         else:
-            # If the user has selected an preset, ask where to save the .lpk file.
+            # If the user has selected a preset, ask where to save the .lpk file.
             lpk_path = modo.dialogs.customFile(
                 "fileSave", "Export PyMop Package", ("Package", "Zip"),
                 ("Package File", "Zip File"), ext=("lpk", "zip"))
             if lpk_path:
-                lpk_file = os.path.basename(lpk_path)
-                lpk_name = os.path.splitext(lpk_file)[0]
-                lpk_code = lpk_name + ".py"
-                lpk_info = "info.json"
-                lpk_scene = lpk_name + ".lxo"
-                lpk_dir = os.path.dirname(lpk_file)
-                lpk_files = [lpk_code]
-
-                install_msg = "Package will be available after you re-open the pyMop Editor."
+                lpk_file = Path(lpk_path)
+                lpk_scene = lpk_file.parent / lpk_file.with_suffix('.lxo').name
+                lpk_code = lpk_file.with_suffix('.py').name
+                lpk_files = [
+                    (None, Path(lpk_file.stem, "index.xml").as_posix(), "index.xml"),
+                    (None, Path(lpk_file.stem, "info.json").as_posix(), "info.json"),
+                    (None, Path(lpk_file.stem, lpk_code), lpk_code)
+                ]
+                lpk_msg = "Package will be available after you re-open the pyMop Editor."
 
                 if export_type == "scene":
                     # Save Scene into temp location
-                    scene_file = os.path.join(lpk_dir, lpk_scene)
-                    lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
-                    lpk_files.append(lpk_scene)
+                    lx.command(
+                        "scene.saveAs", filename=str(lpk_scene), format="$LXOB", export=False
+                    )
+                    lpk_files.append(
+                        (
+                            lpk_scene,
+                            lpk_scene.relative_to(lpk_file.parent.parent).as_posix(),
+                            lpk_scene.relative_to(lpk_file.parent).as_posix()
+                        )
+                    )
 
                 # Generate Index Data
-                index_data = self.make_index(lpk_name, lpk_files, install_msg)
+                index_data = self.make_index(lpk_files, lpk_msg)
 
                 # Since an lpk file is just a zip file containing all files and an index.xml
                 # file. We will write our files directly to a zip file.
-                with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
+                with ZipFile(lpk_path, mode='w', compression=ZIP_DEFLATED) as lpk:
                     # Write out the index.xml file so that the lpk knows how to unpack.
                     lpk.writestr("index.xml", index_data)
                     # Write out the code into a .py file.
                     lpk.writestr(lpk_code, self.code_document.toPlainText())
                     # Write out the operator info into a .json file.
-                    lpk.writestr(lpk_info, utils.get_info(self.mop_item))
+                    lpk.writestr("info.json", utils.get_info(self.mop_item))
                     if export_type == "scene":
                         # Write out the scene file.
-                        lpk.write(scene_file, lpk_scene)
+                        lpk.write(lpk_scene, lpk_scene.name)
                     # Delete Temp Scene File
-                    os.remove(scene_file)
+                    os.remove(lpk_scene)
 
     def save_preset(self, save_type="code"):
-        """ Method to save an preset to your presets directory.
+        """ Method to save a preset to your presets' directory.
 
         Args:
             save_type (str): The type of save to do (code, scene).
@@ -490,60 +421,59 @@ class PyMopEditorGUI(QMainWindow):
         if ok_to_save:
             # Get Code from document
             code = self.code_document.toPlainText()
-            preset_dir = os.path.join(self.preset_folder, name)
+            preset_dir = Paths.PRESETS / name
+            json_file = preset_dir / "info.json"
 
-            # Check to see if the directory exists and make it if it doesnt.
-            preset_exists = os.path.exists(preset_dir)
-            if not preset_exists:
+            # Check to see if the directory exists and make it if it doesn't.
+            if not preset_dir.exists():
                 os.makedirs(preset_dir)
 
             # Save Code: Code is saved for all items
-            code_file = os.path.join(preset_dir, name + ".py")
-            with open(code_file, "w") as preset_code:
+            code_file = (preset_dir / name).with_suffix('.py')
+            with code_file.open('w') as preset_code:
                 preset_code.write(code)
+
             # Save channel
             operator_info = utils.get_info(self.mop_item)
-            json_file = os.path.join(preset_dir, "info.json")
-            with open(json_file, "w") as preset_info:
+            with json_file.open('w') as preset_info:
                 preset_info.write(operator_info)
 
             if save_type == "scene":
                 # Save Scene as lxo
-                scene_file = os.path.join(preset_dir, name + ".lxo")
+                scene_file = (preset_dir / name).with_suffix('.lxo').as_posix()
                 lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
 
-    def load_preset(self, preset_file, load_type="code"):
-        """ Method to load an preset into your current editor or scene.
+    def load_preset(self, preset_file: Path, load_type: str = "code"):
+        """ Method to load a preset into your current editor or scene.
 
         Args:
-            preset_file (str): The name of the preset to load.
+            preset_file (Path): The name of the preset to load.
             load_type (str): The type of save to do (code, scene).
         """
         # Get file path of the preset
         try:
-            info_file = utils.dir_walk(preset_file, 0, "info.json")
+            info_file = preset_file.parent / "info.json"
             save = "No"
-            if load_type == "code" and os.path.exists(preset_file):
-                # read in code data
-                with open(preset_file, "r") as ex_file:
-                    preset_code = ex_file.read()
+            if load_type == "code" and preset_file.exists() and preset_file.is_file():
                 # Set the data into the editor
-                self.code_document.setPlainText(preset_code)
+                self.code_document.setPlainText(preset_file.read_text())
                 # read in json data
-                if os.path.exists(info_file):
-                    with open(info_file, "r") as data_file:
-                        preset_info = json.load(data_file, object_pairs_hook=OrderedDict)
-                    save = utils.apply_preset(self.mop_item, preset_info)
+                if info_file.exists():
+                    preset_info_data = info_file.read_text()
+                    preset_info_dict = json.loads(preset_info_data)
+                    save = utils.apply_preset(self.mop_item, preset_info_dict)
+                    if save == "yes":
+                        # Load Json into operator info
+                        self.info_document.setPlainText(preset_info_data)
+                        # Load in the notes if they exist
+                        if preset_info_dict.get("notes"):
+                            self.note_document.setPlainText(preset_info_dict.get("notes"))
+                        # Save the code if the user selects yes
+                        self.save_code()
+
                 # Update ui to save text and update the channels
                 self.update_py_mop()
-                if save == "yes":
-                    # Load Json into operator info
-                    self.info_document.setPlainText(json.dumps(preset_info, indent=4))
-                    # Load in the notes if they exist
-                    if preset_info.get("notes"):
-                        self.note_document.setPlainText(preset_info.get("notes"))
-                    # Save the code if the user selects yes
-                    self.save_code()
+
             elif load_type == "scene":
                 # Open the preset scene
                 lx.command("scene.open", filename=preset_file, mode="normal")
@@ -685,14 +615,10 @@ class PyMopEditorGUI(QMainWindow):
             self.menu_edit.addAction(action)
 
         # Init icons for menu items
-        modo_ico_path = os.path.join(self.icon_folder, "MODO_16.png")
-        modo_ico = QIcon(modo_ico_path)
-        py_mop_ico_path = os.path.join(self.icon_folder, "pyMop_13.png")
-        py_mop_ico = QIcon(py_mop_ico_path)
-        py_syntax_ico_path = os.path.join(self.icon_folder, "Python_Icon.png")
-        py_syntax_ico = QIcon(py_syntax_ico_path)
-        py_save_ico_path = os.path.join(self.icon_folder, "pyMop_Save.png")
-        py_save_ico = QIcon(py_save_ico_path)
+        modo_ico = QIcon((Paths.ICONS / "MODO_16.png").as_posix())
+        py_mop_ico = QIcon((Paths.ICONS / "pyMop_13.png").as_posix())
+        py_syntax_ico = QIcon((Paths.ICONS / "Python_Icon.png").as_posix())
+        py_save_ico = QIcon((Paths.ICONS / "pyMop_Save.png").as_posix())
 
         # set icons
         action_save.setIcon(py_save_ico)
@@ -703,37 +629,44 @@ class PyMopEditorGUI(QMainWindow):
         # Presets Menu
         self.menu_preset = QMenu("Presets")
         # Loop though presets and add to menu
-        for preset_name in self.preset_list:
-            # Check Directory
-            preset_dirs = os.listdir(os.path.join(self.preset_folder, preset_name))
+        for preset in self.preset_list:
+            # Check preset directory
+            preset_files = [preset / d for d in preset.iterdir()]
             # Create Sub Menu
-            preset_menu = QMenu(preset_name)
-            preset_code = preset_name + "_Code"
-            preset_scene = preset_name + "_Scene"
+            preset_menu = QMenu(preset.name)
+            preset_code = f"{preset.name}_Code"
+            preset_scene = f"{preset.name}_Scene"
 
             # check for code
-            for preset_file in sorted(preset_dirs):
-                preset_path = os.path.join(self.preset_folder, preset_name, preset_file)
+            for preset_file in sorted(preset_files):
                 # If file is a .py or .txt then treat it as code.
-                if preset_file.lower().endswith((".py", ".txt")):
+                if preset_file.suffix.lower() in ('.py', '.txt'):
                     # Build code Actions
                     menu_dict[preset_code] = QAction(
-                        "Replace Code: " + preset_file, self.menu_bar, icon=py_mop_ico, checkable=False)
+                        f"Replace Code: {preset_file.name}",
+                        self.menu_bar, icon=py_mop_ico,
+                        checkable=False
+                    )
                     menu_dict[preset_code].triggered.connect(
-                        lambda x=None, path=preset_path: self.load_preset(path, "code"))
+                        lambda x=None, path=preset_file: self.load_preset(path, 'code')
+                    )
                     preset_menu.addAction(menu_dict[preset_code])
                 # If file is an lxo, allow it to be opened.
-                elif preset_file.lower().endswith(".lxo"):
+                elif preset_file.suffix.lower() == '.lxo':
                     # Build scene Actions
                     menu_dict[preset_scene] = QAction(
-                        "Open Scene: " + preset_file, self.menu_bar, icon=modo_ico, checkable=False)
+                        f"Open Scene: {preset_file.name}",
+                        self.menu_bar, icon=modo_ico,
+                        checkable=False
+                    )
                     menu_dict[preset_scene].triggered.connect(
-                        lambda x=None, path=preset_path: self.load_preset(path, "scene"))
+                        lambda x=None, path=preset_file: self.load_preset(path, "scene")
+                    )
                     preset_menu.addAction(menu_dict[preset_scene])
                 # If file is a png, assume it's the icon.
-                elif preset_file.lower().endswith(".png"):
+                elif preset_file.suffix.lower() == '.png':
                     # Create and add the icon to the menu item
-                    preset_ico = QIcon(preset_path)
+                    preset_ico = QIcon(preset_file.as_posix())
                     preset_menu.setIcon(preset_ico)
             # Add preset to the preset menu.
             self.menu_preset.addMenu(preset_menu)
@@ -781,3 +714,77 @@ class PyMopEditorGUI(QMainWindow):
             self.menu_bar.setNativeMenuBar(False)
         else:
             self.menu_bar.setNativeMenuBar(True)
+
+
+def get_main_window() -> QMainWindow:
+    """Hacky method to loop over all QT windows and pick the main window to set as a parent.
+
+    Notes:
+        We should only need to do this once since the main window will never change. In this case we
+        can store Modo's main window and then call it later.
+
+    Returns:
+        top (QMainWindow): MODO's core window
+    """
+    # If we already have the main window, just return it.
+    if utils.MODO_MAIN:
+        return utils.MODO_MAIN
+
+    # Iterate over each top level widget and return the one that matches Modo's main window title.
+    for top in utils.QT_APP.topLevelWidgets():
+        # Double check to make sure there is no parent.
+        if top.parentWidget() is None:
+            # Get the windows title to compare against.
+            if '- modo' in top.windowTitle().lower():
+                # High chance this is the main Modo window so lets set the lx module and return it.
+                utils.MODO_MAIN = top
+                return utils.MODO_MAIN
+
+
+def get_editor_window(name: str, ident: str = None, doc: bool = False) -> PyMopEditorGUI:
+    """Method to get the editor window by name.
+
+    Args:
+        name (str): The name of the window to get.
+        ident (str): The ident of the item the editor belongs to.
+        doc (bool): If true, gets the documents
+
+    Returns:
+        (PyMopEditorGUI): The Editor window.
+    """
+    editor = utils.MODO_MAIN.findChild(QMainWindow, ident) if ident else None
+    if editor and not doc:
+        # If we just want the window that just got found.
+        return editor
+    if not editor:
+        for top in utils.QT_APP.topLevelWidgets():
+            if top.windowTitle() == "PyMOp Editor: " + name:
+                if doc:
+                    # If we want to find the code document, search for it.
+                    child = top.findChild(QPlainTextEdit, "code_editor")
+                    if child:
+                        return child
+                else:
+                    return top
+
+
+def set_editor_error(name: str, line: int) -> None:
+    """Method to set the line error of the given editor.
+
+    Args:
+        name (str): Name of the editor to set.
+        line (int): Line number to set error on.
+    """
+    editor = get_editor_window(name, doc=True)
+    if editor and line:
+        editor.error_line = int(line)
+        editor.highlightErrorLine()
+
+
+def close_all_windows() -> None:
+    # Loop over all windows
+    for top in utils.QT_APP.topLevelWidgets():  # type: QMainWindow
+        if top.windowTitle().startswith("PyMOp Editor"):
+            # Close the window
+            print("closing pymop window:", top.windowTitle())
+            top.close()

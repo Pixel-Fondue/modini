@@ -1,22 +1,22 @@
 # python
 # This is to add custom classes to load into the python Mesh Op
-import lx
+from lx import out
 
 
 class ExampleCustomClass(object):
-    """ Example of a custom class for pyMop"""
-    def __init__(self, message):
+    """Example of a custom class for pyMop"""
+    def __init__(self, message: str):
         self.message = message
 
-    def printMessage(self):
+    def printMessage(self) -> None:
         """ Method in custom class to write out the message to the console.
 
         Returns:
             None
         """
-        lx.out(self.message)
+        out(self.message)
 
-    def setMessage(self, message):
+    def setMessage(self, message: str) -> None:
         """ Method to store a message in the custom class.
 
         Args:
