@@ -11,20 +11,20 @@ SCENE_SRV = lxu.service.Scene()
 
 
 class SchematicMeshInputs(lxifc.SchematicConnection):
-    """ The SchematicConnection class is what we use to add item relationships to the schematic. By
-        default, these inputs allow any item to be connected. This method allows us to check what
+    """The SchematicConnection class is what we use to add item relationships to the schematic.
+
+    Notes:
+        By default, these inputs allow any item to be connected. This method allows us to check what
         we are trying to connect to the input and choose True or False for adding the link. If we
         return True, the link will show up as green. If we return False, the link will turn red.
     """
 
     def __init__(self):
-        """ Handle any initialization here. For now, just initialize the scene service that will be
-            used to determine item types.
-        """
+        """Initialization of the Schematic Mesh Inputs."""
         self.scn_svc = lx.service.Scene()
 
-    def schm_ItemFlags(self, item):
-        """ The flags that get attached to the item to determine how the connection looks.
+    def schm_ItemFlags(self, item: lx.object.Unknown) -> int:
+        """The flags that get attached to the item to determine how the connection looks.
             Connection types: lx.symbol.fSCON_*
 
         Args:
@@ -43,16 +43,18 @@ class SchematicMeshInputs(lxifc.SchematicConnection):
         else:
             return 0
 
-    def schm_AllowConnect(self, item_from, item_to):
-        """ We have to option to determine whether or not to allow a connection. For this input we
-            want to make sure that the item connection to the node is a mesh item
+    def schm_AllowConnect(self, item_from: lx.object.Unknown, item_to: lx.object.Unknown) -> bool:
+        """determines whether to allow a connection.
+
+        Notes:
+            For this input we want to make sure that the item connection to the node is a mesh item
 
         Args:
-            item_from (lx.object.Unknown): The COM object of the item trying to connect to this input.
-            item_to (lx.object.Unknown): The COM object of the item this input is attached to.
+            item_from (lx.object.Unknown): The object of the item trying to connect to this input.
+            item_to (lx.object.Unknown): The object of the item this input is attached to.
 
         Returns:
-            (boolean): True will allow connection False will show red
+            (bool): True will allow connection False will show red
         """
         # Get the type a mesh is supposed to match.
         mesh_type = self.scn_svc.ItemTypeLookup(lx.symbol.sITYPE_MESH)
@@ -67,8 +69,8 @@ class SchematicMeshInputs(lxifc.SchematicConnection):
         # If if is not, show the link as red and disallow the connection.
         return False
 
-    def schm_GraphName(self):
-        """ The name of the internal graph """
+    def schm_GraphName(self) -> str:
+        """The name of the internal graph."""
         return SCHEM.MESH_GRAPH
 
 

@@ -5,6 +5,15 @@ from prefs import Paths, ModiniKit
 
 
 def format_configs(kit: ModiniKit, prod: str) -> Tuple[str, List[Tuple[str, str]]]:
+    """Formats all .cfg data to work with the proper product version.
+
+    Args:
+        kit (ModiniKit): The kit to format configs for.
+        prod (str): The product the configs belong to.
+
+    Returns:
+        The formatted index and config files.
+    """
     cfg_list = []
     kit_product = f"{kit.name}_{prod}"
     index_data = kit.index.read_text().replace(
@@ -18,14 +27,14 @@ def format_configs(kit: ModiniKit, prod: str) -> Tuple[str, List[Tuple[str, str]
     return index_data, cfg_list
 
 
-def cleanup():
-    # Clear the existing files
+def cleanup() -> None:
+    """Cleans up all build files."""
     if Paths.build.exists():
         rmtree(Paths.build)
     Paths.build.mkdir(parents=True)
 
 
-def make_index(folder: Path, files: List[Path], message, preset=None, comp=False):
+def make_index(folder: Path, files: List[Path], message, preset=None, comp=False) -> str:
     """ Method to generate the body of an index.xml for packaging example files.
 
     Args:
@@ -49,7 +58,6 @@ def make_index(folder: Path, files: List[Path], message, preset=None, comp=False
     # For each file add target
     for kit_file in files:
         if preset:
-            path_full = folder / "presets" / preset / kit_file.name
             path_source = Path("pythonMeshOp", kit_file.relative_to(folder.parent)).as_posix()
             path_kit = kit_file.relative_to(folder).as_posix()
         else:

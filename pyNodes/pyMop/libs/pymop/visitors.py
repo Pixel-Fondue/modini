@@ -1,13 +1,16 @@
+import lx
 import lxifc
 
 
 class PyMopPointVisitor(lxifc.Visitor):
-    """Visitor object that is set up for iterating over an lx.object.Point object. For each point
-        in the mesh or selection, vis_Evaluate() gets called.
+    """Visitor object that is set up for iterating over an lx.object.Point object.
+
+    Notes:
+        For each point in the mesh or selection, vis_Evaluate() gets called.
     """
 
-    def __init__(self, point, init_extra=None, eval_extra=None):
-        """ Prepare the visitor prior to iteration.
+    def __init__(self, point: lx.object.Point, init_extra: str = None, eval_extra: str = None):
+        """Initialization of the PyMop Point Visitor.
 
         Args:
             point (lx.object.Point): The point object to iterate over.
@@ -25,10 +28,8 @@ class PyMopPointVisitor(lxifc.Visitor):
             # If extra data is coming in, lets evaluate it as if it was written here.
             exec(init_extra)
 
-    def vis_Evaluate(self):
-        """This method evaluates for every incoming visit. For this case for every point in the
-            point object.
-        """
+    def vis_Evaluate(self) -> None:
+        """This method evaluates for every incoming point."""
         # Get the index of the current point
         point_idx = self.point.Index()
         # Get the index of the current point (Unique)

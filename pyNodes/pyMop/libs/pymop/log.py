@@ -2,7 +2,9 @@
 """
 All resources needed to handle a custom logger.
 """
+from typing import Any
 import lx
+from lxu.object import LogEntry
 
 
 class LogTypes(object):
@@ -13,21 +15,22 @@ class LogTypes(object):
 
 
 class ModiniLog(object):
-    # Use this for outputting to the Event Log using a specific system
-    def __init__(self, log_name):
+    """Class to help output to the Event Log using a specific log system."""
+
+    def __init__(self, log_name: str):
         self.log_srv = lx.service.Log()
         self.log_sys = self.log_srv.SubSystemLookup(log_name)
 
-    def log(self, msg, msg_type=None, parent=None):
+    def log(self, msg: Any, msg_type: int = None, parent: LogEntry = None) -> LogEntry:
         """Logs the message directly to the event log, no parent.
 
         Args:
             msg (any): The object you wish to add to the event log.
             msg_type (int): The Type of message to display.
-            parent (lxu.object.LogEntry): The entry to add this message to.
+            parent (LogEntry): The entry to add this message to.
 
         Returns:
-            entry (lxu.object.LogEntry): The log entry object.
+            entry (LogEntry): The log entry object.
         """
         msg = self.sanitize(msg)
         # Set the message type.
@@ -47,7 +50,7 @@ class ModiniLog(object):
         return entry
 
     @staticmethod
-    def sanitize(msg):
+    def sanitize(msg: Any) -> str:
         """Sanitize the message to make sure it can be printed in the event log.
 
         Args:
@@ -56,9 +59,4 @@ class ModiniLog(object):
         Returns:
             msg (str): The sanitized message.
         """
-        # Make sure our message is a string.
-        if not isinstance(msg, str):
-            # Since we need a string to print in the log and our value is not a string,
-            # Get the representation of the object passed in.
-            msg = repr(msg)
-        return msg
+        return msg if isinstance(msg, str) else repr(msg)

@@ -9,6 +9,7 @@ LOG_NAME = "pymop"
 
 @dataclass(frozen=True)
 class Paths(object):
+    """Kit related static paths."""
     KIT = Path(__file__).parent.parent.parent.resolve()
     HELP = KIT / "help" / "help.py"
     PRESETS = KIT / "presets"

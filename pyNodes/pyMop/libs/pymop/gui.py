@@ -217,7 +217,12 @@ class PyMopEditorGUI(QMainWindow):
         """
         print(repr(test_edit.toPlainText()))
 
-    def set_status(self, status):
+    def set_status(self, status: str) -> None:
+        """Method to sets the status color around the editor input.
+
+        Args:
+            status (str): The status to set the color to.
+        """
         if status == "modified" and self.current_status != "modified":
             self.code_edit.setProperty("code", "modified")
         elif status == "saved" and self.current_status != "saved":
@@ -231,17 +236,17 @@ class PyMopEditorGUI(QMainWindow):
 
         self.current_status = status
 
-    def clearText(self):
-        """ Method to clear the text out of the TextDocument."""
+    def clearText(self) -> None:
+        """Method to clear the text out of the TextDocument."""
         self.code_document.setPlainText("")
 
-    def show_syntax_window(self):
-        """ Method to open the Help window."""
+    def show_syntax_window(self) -> None:
+        """Method to open the Help window."""
         PyMopHelpGUI(parent=self)
 
-    def changed_text(self):
-        """ Method to update the outline of the TextDocument to show if the document has been
-            edited since the last save.
+    def changed_text(self) -> None:
+        """Method to update the outline of the TextDocument to show if the document has been
+           edited since the last save.
         """
         if self.has_init_text:
             if self.code_document.toPlainText() == self.init_text:
@@ -253,8 +258,8 @@ class PyMopEditorGUI(QMainWindow):
             self.has_init_text = True
         self.update()
 
-    def set_line_wrap(self):
-        """ Method to toggle Word wrap on the TextDocument."""
+    def set_line_wrap(self) -> None:
+        """Method to toggle Word wrap on the TextDocument."""
         checked = self.action_line_wrap.isChecked()
         if checked:
             self.code_edit.setWordWrapMode(QTextOption.WordWrap)
@@ -263,8 +268,8 @@ class PyMopEditorGUI(QMainWindow):
         # Update the line wrap preference
         lx.command("user.value", name="pyMop.wrap", value=checked)
 
-    def show_tabs_spaces(self):
-        """ Method to toggle the visibility of tabs and spaces."""
+    def show_tabs_spaces(self) -> None:
+        """Method to toggle the visibility of tabs and spaces."""
         # Get the current document options
         option = self.code_document.defaultTextOption()
         checked = self.action_whitespace.isChecked()
@@ -280,7 +285,7 @@ class PyMopEditorGUI(QMainWindow):
         lx.command("user.value", name="pyMop.show_whitespace", value=checked)
 
     @staticmethod
-    def update_py_mop():
+    def update_py_mop() -> None:
         """Method to force an update to all pyMop items."""
         scene = modo.Scene()
         # scene.EvalModReset('modini.pyMeshOp')
@@ -310,7 +315,7 @@ class PyMopEditorGUI(QMainWindow):
         # Return Text
         return xml
 
-    def export_package(self, export_type="code"):
+    def export_package(self, export_type="code") -> None:
         """ Method to export a preset as an .lxp file.
 
         Args:
@@ -330,11 +335,6 @@ class PyMopEditorGUI(QMainWindow):
                     ("Package File", "Zip File"), ext=("lpk", "zip"))
                 if lpk_path:
                     # If the user has chosen an export path, lets generate the lpk
-                    # pre_files_list = []
-                    # pre_file_app = pre_files_list.append
-                    # pre_file_paths = []
-                    # pre_file_paths_app = pre_file_paths.append
-
                     preset_files = []
                     pre_directory = Paths.PRESETS / sel_preset
 
@@ -408,7 +408,7 @@ class PyMopEditorGUI(QMainWindow):
                     # Delete Temp Scene File
                     os.remove(lpk_scene)
 
-    def save_preset(self, save_type="code"):
+    def save_preset(self, save_type="code") -> None:
         """ Method to save a preset to your presets' directory.
 
         Args:
@@ -443,7 +443,7 @@ class PyMopEditorGUI(QMainWindow):
                 scene_file = (preset_dir / name).with_suffix('.lxo').as_posix()
                 lx.command("scene.saveAs", filename=scene_file, format="$LXOB", export=False)
 
-    def load_preset(self, preset_file: Path, load_type: str = "code"):
+    def load_preset(self, preset_file: Path, load_type: str = "code") -> None:
         """ Method to load a preset into your current editor or scene.
 
         Args:
@@ -481,9 +481,8 @@ class PyMopEditorGUI(QMainWindow):
             lx.out(e.__traceback__.tb_lineno)
             lx.out(e)
 
-    def save_code(self, operator=None):
-        """ Method to save the code and notes onto the pyMop item.
-        """
+    def save_code(self, operator=None) -> None:
+        """Method to save the code and notes onto the pyMop item."""
         # Store the current python code
         utils.set_channel(self.mop_item, "code", self.code_document.toPlainText())
         # Store the current notes into the description tag.
@@ -491,8 +490,8 @@ class PyMopEditorGUI(QMainWindow):
         # Set the outline of the editor to show the code is saved.
         self.set_status("saved")
 
-    def build_editors(self):
-        # Build Code editor
+    def build_editors(self) -> None:
+        """Method to build the editor."""
         self.code_edit = ScriptInputWidget(self, parent=self, tabs=False)
         self.code_edit.setObjectName("code_editor")
         self.code_edit.setTabStopWidth(28)
@@ -552,8 +551,8 @@ class PyMopEditorGUI(QMainWindow):
         self.info_document.setPlainText(utils.get_info(self.mop_item))
         self.highlighter_info = PythonHighlighter(self.info_document, parent=self.info_edit)
 
-    def build_menu(self):
-        """ Method to handle the dynamic menu for all the presets in the directory."""
+    def build_menu(self) -> None:
+        """Method to handle the dynamic menu for all the presets in the directory."""
         self.menu_bar = QMenuBar()
         self.menu_bar.setContentsMargins(0, 0, 0, 0)
         menu_dict = {}

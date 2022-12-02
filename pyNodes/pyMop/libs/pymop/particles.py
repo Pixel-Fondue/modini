@@ -4,13 +4,17 @@ import lxifc
 
 
 class ParticleSoup(lxifc.TriangleSoup):
-    """ A Triangle Soup object lets you sample attributes of verts and triangles on surfaces.
-    """
+    """A Triangle Soup object lets you sample attributes of verts and triangles on surfaces."""
 
-    def __init__(self, surface):
-        """ We need to first initialize a Tableau service to get the TableauVertex object. This
-            will allow us to read the attributes of each vertex from the tableau. To do this, we
-            need to add the features we are interested in to the TableauVertex object.
+    def __init__(self, surface: lx.object.Unknown):
+        """We need to first initialize a Tableau service to get the TableauVertex object.
+
+        Notes:
+            This will allow us to read the attributes of each vertex from the tableau. To do this,
+            we need to add the features we are interested in to the TableauVertex object.
+
+        Args:
+            surface (Unknown): The TableauSurface.
         """
         self.seg_type = None
         self.ptcl_sym = lx.symbol.iTBLX_PARTICLES
@@ -31,7 +35,7 @@ class ParticleSoup(lxifc.TriangleSoup):
         # Extract the existing features from the surface.
         self.extract_features()
 
-    def extract_features(self):
+    def extract_features(self) -> None:
         """ Loops over the features that exist in the surface item and formats the data to contain
             all necessary data to extract the data from the storage object.
         """
@@ -49,14 +53,13 @@ class ParticleSoup(lxifc.TriangleSoup):
             # Update the storage size.
             self.storage_size += size
 
-    def Sample(self):
-        """ Added method to handle calling the Sample method outside of this class. When we have a
-            connected schematic item we will need to sample the surface os a tableau. Before we can
-            sample the surface we must first check to see if any of the requested features are in
-            the surface.
+    def Sample(self) -> None:
+        """Added method to handle calling the Sample method outside this class.
 
-        Returns:
-            None
+        Notes:
+            When we have a connected schematic item we will need to sample the surface os a tableau.
+            Before we can sample the surface we must first check to see if any of the requested
+            features are in the surface.
         """
         self.surf.SetVertex(self.tab_vert)
         try:
@@ -73,34 +76,36 @@ class ParticleSoup(lxifc.TriangleSoup):
             # Lastly, lets sample the particles.
             self.surf.Sample(bounds, 1, self)
 
-    def soup_Segment(self, seg_id, seg_type):
-        """ This is called before each segment is iterated over. We use this to skip over segment
-            types we are not interested in. For this case we are only interested in (Particles)
-            and so we return true if the segment type is POINT. The Soup object will them pass the
-            storage data for the segment to the soup_Vertex method.
+    def soup_Segment(self, seg_id: int, seg_type: int) -> bool:
+        """This is called before each segment is iterated over.
+
+        Notes:
+            We use this to skip over segment types we are not interested in. For this case we are
+            only interested in (Particles) and so we return true if the segment type is POINT. The
+            Soup object will them pass the storage data for the segment to the soup_Vertex method.
 
         Args:
             seg_id (int): The id of the current segment.
-            seg_type (symbol): Type of segment the current iteration is on.
+            seg_type (int): Type of segment the current iteration is on.
 
         Returns:
-            (bool): If this segment is a point
+            (bool): True if segment is a point else False
         """
         self.seg_type = seg_type
         return seg_type == lx.symbol.iTBLX_SEG_POINT
 
-    def soup_Vertex(self, storage_obj):
+    def soup_Vertex(self, storage_obj: lx.object.storage) -> bool:
         """This gets called for every vertex in a segment.
 
         Notes:
-            The incoming storage object is just a large array with all of the requested data bundled
-            together. We will use the features offsets and size to extract the values data.
+            The incoming storage object is just a large array with all the requested data bundled
+            together. We will use the features offsets and size to extract the values' data.
 
         Args:
-            storage_obj (lx.object.Storage): List of data in the tableau segment.
+            storage_obj (lx.object.storage): List of data in the tableau segment.
 
         Returns:
-            (bool): Successfully read data.
+            (bool): True if successfully read data else False.
         """
         # Make sure we are only operating on points.
         if self.seg_type != lx.symbol.iTBLX_SEG_POINT:
@@ -121,9 +126,11 @@ class ParticleSoup(lxifc.TriangleSoup):
         ptcl_data = None
         return True
 
-    def soup_Polygon(self, v0, v1, v2):
-        """ This gets called for every triangle in a segment. Since we are only interested in points
-            for now. We just pass True
+    def soup_Polygon(self, v0, v1, v2) -> bool:
+        """This gets called for every triangle in a segment.
+
+        Notes:
+            Since we are only interested in points for now, we just pass True
 
         Args:
             v0 (int): Index of vert 0.

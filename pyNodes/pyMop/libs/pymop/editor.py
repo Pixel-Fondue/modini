@@ -1,25 +1,27 @@
 # python
+from typing import List
 import sys
 import re
 import lx
 
 try:
+    from PySide2.QtCore import Qt, QRegExp, QStringListModel, QRect, QSize
+    from PySide2.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
+                               QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
+                               QTextCharFormat, QTextDocument, QPaintEvent, QResizeEvent, QKeyEvent)
+    from PySide2.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
+                                   QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
+                                   QMenu, QAction, QCompleter, QTextEdit)
+except ImportError:
     from PySide.QtCore import Qt, QRegExp, QRect, QSize
     from PySide.QtGui import QStringListModel
     from PySide.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
                               QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
-                              QTextCharFormat)
+                              QTextCharFormat, QTextDocument, QPaintEvent, QResizeEvent, QKeyEvent)
     from PySide.QtGui import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
                               QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
                               QMenu, QAction, QCompleter, QTextEdit)
-except:
-    from PySide2.QtCore import Qt, QRegExp, QStringListModel, QRect, QSize
-    from PySide2.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
-                               QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
-                               QTextCharFormat)
-    from PySide2.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
-                                   QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
-                                   QMenu, QAction, QCompleter, QTextEdit)
+
 import pydoc
 from pymop.preferences import Styles, SWAP_DICT
 
@@ -97,7 +99,7 @@ class ScriptInputWidget(QPlainTextEdit):
                 Styles.CODE_EDITOR.format(LINE_EDITOR_BKGND_COLOR.name(), self.font_size,
                                           self.font_name, self.font_fallback, TEXT_COLOR.name()))
 
-    def set_tabs(self, tabs):
+    def set_tabs(self, tabs: bool) -> None:
         """Sets the tab type for the editor.
 
         Args:
@@ -108,7 +110,7 @@ class ScriptInputWidget(QPlainTextEdit):
         # Update the show tabs preference
         lx.command("user.value", name="pyMop.tabs", value=tabs)
 
-    def convert_tabs(self, to_spaces=True):
+    def convert_tabs(self, to_spaces: bool = True) -> None:
         # Get the code
         code = self.toPlainText()
         if to_spaces:
@@ -122,7 +124,7 @@ class ScriptInputWidget(QPlainTextEdit):
         # Make sure scroll is the same
         self.verticalScrollBar().setValue(cur_scroll)
 
-    def line_number_width(self):
+    def line_number_width(self) -> int:
         """Calculates the width of the line number area based on the amount of lines.
 
         Returns:
@@ -138,10 +140,11 @@ class ScriptInputWidget(QPlainTextEdit):
         # Add 8 pixels for padding.
         return space + 8
 
-    def update_line_number_width(self):
+    def update_line_number_width(self) -> None:
+        """Updates the line number width if updateRequest is made."""
         self.setViewportMargins(self.line_number_width(), 0, 0, 0)
 
-    def update_line_number_area(self, rect, dy):
+    def update_line_number_area(self, rect: QRect, dy: int) -> None:
         """Updates the line number area if updateRequest is made.
 
         Args:
@@ -156,15 +159,16 @@ class ScriptInputWidget(QPlainTextEdit):
         if rect.contains(self.viewport().rect()):
             self.update_line_number_width()
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event: QResizeEvent) -> None:
         """Override: Resizes the line number area if the main window is updated."""
         QPlainTextEdit.resizeEvent(self, event)
         # Get the current size of the window.
         rect = self.contentsRect()
         self.line_number_area.setGeometry(
-            QRect(rect.left(), rect.top(), self.line_number_width(), rect.height()))
+            QRect(rect.left(), rect.top(), self.line_number_width(), rect.height())
+        )
 
-    def line_number_paint_event(self, event):
+    def line_number_paint_event(self, event: QPaintEvent) -> None:
         """Paints the line number area based on the current, error and normal."""
         painter = QPainter(self.line_number_area)
         width = self.line_number_area.width()
@@ -203,7 +207,7 @@ class ScriptInputWidget(QPlainTextEdit):
             bottom = top + int(self.blockBoundingRect(block).height())
             blockNumber += 1
 
-    def highlightCurrentLine(self):
+    def highlightCurrentLine(self) -> None:
         """Override: Formats the properties for the active line."""
         extra_selections = []
 
@@ -219,7 +223,7 @@ class ScriptInputWidget(QPlainTextEdit):
 
         self.setExtraSelections(extra_selections)
 
-    def highlightErrorLine(self):
+    def highlightErrorLine(self) -> None:
         """Override: Formats the properties for any error lines."""
         extra_selections = []
         if self.show_error and not self.isReadOnly():
@@ -241,11 +245,11 @@ class ScriptInputWidget(QPlainTextEdit):
 
         self.setExtraSelections(extra_selections)
 
-    def keyPressEvent(self, event):
+    def keyPressEvent(self, event: QKeyEvent.KeyPress):
         """Get the active key being pressed.
 
         Args:
-            event (QtCore.QEvent.KeyPress): The keypress event.
+            event (QKeyEvent.KeyPress): The keypress event.
         """
         if sys.platform == "darwin":
             ctrl_toggled = ((event.modifiers() & Qt.MetaModifier) != 0) or (
@@ -550,14 +554,14 @@ class ScriptInputWidget(QPlainTextEdit):
 
         return
 
-    def parse_token(self, token):
-        """
+    def parse_token(self, token: str) -> List:
+        """Parses the token to determine what the current module is.
 
         Args:
-            token:
+            token (str): The token from the completer.
 
         Returns:
-
+            List of module parts to help find the docstrings.
         """
         base_mod = None
         cur_mod = None
@@ -688,7 +692,13 @@ class PythonHighlighter(QSyntaxHighlighter):
     # Syntax highlighter for the Python language.
     # https://wiki.python.org/moin/PyQt/Python%20syntax%20highlighting
 
-    def __init__(self, document, parent=None):
+    def __init__(self, document: QTextDocument, parent: QWidget = None):
+        """Initialization of the Python Syntax Highlighter.
+
+        Args:
+            document (QTextDocument): The document to apply the formatting rules to.
+            parent (QWidget): The widget to set as the parent.
+        """
         QSyntaxHighlighter.__init__(self, document)
 
         self.pre_defs = [
@@ -741,11 +751,11 @@ class PythonHighlighter(QSyntaxHighlighter):
         # Initialize the rules for coloring
         self.makeRules()
 
-    def highlightBlock(self, text):
+    def highlightBlock(self, text: str) -> None:
         """Override: Apply syntax highlighting to the given block of text.
 
         Args:
-            text (str): TExt from the given block.
+            text (str): Text from the given block.
         """
         self.selected_text = text
         # Do other syntax formatting
@@ -776,24 +786,33 @@ class PythonHighlighter(QSyntaxHighlighter):
                 self.setFormat(index, length, style)
                 index = exp.indexIn(text, index + length)
 
-    def format(self, color, style="", name=None):
-        # Return a QTextCharFormat with the given attributes.
+    def format(self, color: QColor, style: str = "", name: str = None) -> QTextCharFormat:
+        """Creates the Character formatter.
+
+        Args:
+            color (QColor): The name of the color to set the characters to.
+            style (str): The font style to set the characters to.
+            name (str): If name is given, use that instead of color.
+
+        Returns:
+            char_format (QTextCharFormat): The prepped character formatter.
+        """
         if name:
-            _color = QColor()
-            _color.setNamedColor(color)
+            format_color = QColor()
+            format_color.setNamedColor(color)
         else:
-            _color = color
+            format_color = color
 
-        _format = QTextCharFormat()
-        _format.setForeground(_color)
+        char_format = QTextCharFormat()
+        char_format.setForeground(format_color)
         if "bold" in style:
-            _format.setFontWeight(QFont.Bold)
+            char_format.setFontWeight(QFont.Bold)
         if "italic" in style:
-            _format.setFontItalic(True)
+            char_format.setFontItalic(True)
 
-        return _format
+        return char_format
 
-    def get_user_color(self, color_type):
+    def get_user_color(self, color_type) -> QColor:
         """Gets the color from the user value.
 
         Args:
@@ -802,71 +821,71 @@ class PythonHighlighter(QSyntaxHighlighter):
         Returns:
             (QColor): PySide color of the user value.
         """
-        cv = lx.eval("user.value {pyMop.%s} ?" % color_type).split(" ")
+        cv = lx.eval(f"user.value {{pyMop.{color_type}}} ?").split(" ")
         return QColor(*[int(float(c) * 255) for c in cv])
 
-    def getStyles(self):
+    def getStyles(self) -> None:
         """Formats all user defined colors into self.STYLES."""
         self.STYLES = {
-            "keyword": self.format(self.get_user_color("keyword"), "bold"),
-            "operator": self.format(self.get_user_color("operator")),
-            "brace": self.format(self.get_user_color("brace")),
-            "def": self.format(self.get_user_color("def"), "bold"),
-            "class": self.format(self.get_user_color("class"), "bold"),
-            "string": self.format(self.get_user_color("string")),
-            "string2": self.format(self.get_user_color("string2")),
-            "comment": self.format(self.get_user_color("comment"), "italic"),
-            "whitespace": self.format(self.get_user_color("whitespace")),
-            "self": self.format(self.get_user_color("self"), "italic"),
-            "predef": self.format(self.get_user_color("predef")),
-            "numbers": self.format(self.get_user_color("numbers"))
+            'keyword': self.format(self.get_user_color("keyword"), "bold"),
+            'operator': self.format(self.get_user_color("operator")),
+            'brace': self.format(self.get_user_color("brace")),
+            'def': self.format(self.get_user_color("def"), "bold"),
+            'class': self.format(self.get_user_color("class"), "bold"),
+            'string': self.format(self.get_user_color("string")),
+            'string2': self.format(self.get_user_color("string2")),
+            'comment': self.format(self.get_user_color("comment"), "italic"),
+            'whitespace': self.format(self.get_user_color("whitespace")),
+            'self': self.format(self.get_user_color("self"), "italic"),
+            'predef': self.format(self.get_user_color("predef")),
+            'numbers': self.format(self.get_user_color("numbers"))
         }
 
-    def makeRules(self):
+    def makeRules(self) -> None:
         """Compile all the necessary information to search for text to highlight."""
         # Initialize Colors
         self.getStyles()
 
         # Multi-line strings (expression, flag, style)
-        self.tri_single = (QRegExp("'''"), 1, self.STYLES["string2"])
-        self.tri_double = (QRegExp('"""'), 2, self.STYLES["string2"])
+        self.tri_single = (QRegExp("'''"), 1, self.STYLES['string2'])
+        self.tri_double = (QRegExp('"""'), 2, self.STYLES['string2'])
 
         rules = []
 
         # Keyword, operator, and brace rules
-        rules += [(r"\b%s\b" % w, 0, self.STYLES["keyword"]) for w in self.keywords]
-        rules += [(r"\b%s\b" % w, 0, self.STYLES["predef"]) for w in self.pre_defs]
-        rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.pre_funk]
-        rules += [(r"\b%s\b" % w, 0, self.STYLES["def"]) for w in self.built_ins]
-        rules += [(r"%s" % o, 0, self.STYLES["operator"]) for o in self.operators]
-        rules += [(r"%s" % b, 0, self.STYLES["brace"]) for b in self.braces]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES['keyword']) for w in self.keywords]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES['predef']) for w in self.pre_defs]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES['def']) for w in self.pre_funk]
+        rules += [(r"\b%s\b" % w, 0, self.STYLES['def']) for w in self.built_ins]
+        rules += [(r"%s" % o, 0, self.STYLES['operator']) for o in self.operators]
+        rules += [(r"%s" % b, 0, self.STYLES['brace']) for b in self.braces]
 
         # All other rules
         rules += [
             # 'self'
-            (r"\bself\b", 0, self.STYLES["self"]),
+            (r"\bself\b", 0, self.STYLES['self']),
 
             # Double-quoted string, possibly containing escape sequences
-            (r'"[^"\\]*(\\.[^"\\]*)*"', 0, self.STYLES["string"]),
+            (r'"[^"\\]*(\\.[^"\\]*)*"', 0, self.STYLES['string']),
             # Single-quoted string, possibly containing escape sequences
-            (r"'[^'\\]*(\\.[^'\\]*)*'", 0, self.STYLES["string"]),
+            (r"'[^'\\]*(\\.[^'\\]*)*'", 0, self.STYLES['string']),
 
             # 'def' followed by an identifier
-            (r"\bdef\b\s*(\w+)", 1, self.STYLES["def"]),
+            (r"\bdef\b\s*(\w+)", 1, self.STYLES['def']),
             # 'class' followed by an identifier
-            (r"\bclass\b\s*(\w+)", 1, self.STYLES["class"]),
+            (r"\bclass\b\s*(\w+)", 1, self.STYLES['class']),
 
             # Numeric literals
-            (r"\b[+-]?[0-9]+[lL]?\b", 0, self.STYLES["numbers"]),
-            (r"\b[+-]?0[xX][0-9A-Fa-f]+[lL]?\b", 0, self.STYLES["numbers"]),
-            (r"\b[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b", 0, self.STYLES["numbers"]),
+            (r"\b[+-]?[0-9]+[lL]?\b", 0, self.STYLES['numbers']),
+            (r"\b[+-]?0[xX][0-9A-Fa-f]+[lL]?\b", 0, self.STYLES['numbers']),
+            (r"\b[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b", 0, self.STYLES['numbers']),
 
             # From '#' until a newline
-            (r"#[^\n]*", 0, self.STYLES["comment"]),
+            (r"#[^\n]*", 0, self.STYLES['comment']),
         ]
 
         # Add Whitespace last so that we arent recoloring it with another.
-        w_rules = [(r"%s" % o, 0, self.STYLES["whitespace"]) for o in self.white_space]
+        w_rules = [(r"%s" % o, 0, self.STYLES['whitespace']) for o in self.white_space]
         self.white_space_rules = [(QRegExp(pat), index, fmt) for (pat, index, fmt) in w_rules]
         # Build a QRegExp for each pattern
         self.rules = [(QRegExp(pat), index, fmt) for (pat, index, fmt) in rules]
@@ -915,8 +934,16 @@ class PythonHighlighter(QSyntaxHighlighter):
 
 
 class PyMopDocstring(QMainWindow):
+    """Window to display the docstrings of a given method."""
 
-    def __init__(self, docstring, name=None, parent=None):
+    def __init__(self, docstring: str, name: str = None, parent: QWidget = None):
+        """Initialization of the Pymop Docstring window.
+
+        Args:
+            docstring (str): The docstring text.
+            name (str): The name of object the docstrings are coming from.
+            parent (QWidget): The widget to parent the window to.
+        """
         super(PyMopDocstring, self).__init__(parent)
         self.window().setAttribute(Qt.WA_DeleteOnClose, True)
         if sys.platform == "darwin":
@@ -933,16 +960,24 @@ class PyMopDocstring(QMainWindow):
 
 # line Numbers
 class LineNumberArea(QWidget):
-    def __init__(self, script_input_widget, parent=None):
+    """Widget to display the editors line numbers."""
+
+    def __init__(self, input_widget: QPlainTextEdit, parent: QWidget = None):
+        """Initialization of the LIne NUmber Area.
+
+        Args:
+            input_widget (QPlainTextEdit): The text editor to add the line numbers to.
+            parent (QWidget): The widget to parent to.
+        """
         super(LineNumberArea, self).__init__(parent)
 
-        self._scriptInputWidget = script_input_widget
-        self.setStyleSheet("text-align: center; "
-                           "background-color: %s;" % LINE_EDITOR_BKGND_COLOR)
+        self._scriptInputWidget = input_widget
+        self.setStyleSheet(f"text-align: center; background-color: {LINE_EDITOR_BKGND_COLOR};")
 
-    def sizeHint(self):
+    def sizeHint(self) -> QSize:
+        """Override: Sets the size of the widget to the width of the visible numbers."""
         return QSize(self._scriptInputWidget.line_number_width(), 0)
 
-    def paintEvent(self, event):
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Passes the paint event to the input widget."""
         self._scriptInputWidget.line_number_paint_event(event)
-        return
