@@ -7,18 +7,17 @@ import math
 import json
 import traceback
 from collections import namedtuple
+
 import lx
 import lxifc
 import lxu
 import modo
 from modo.mathutils import Vector3, Matrix3, Matrix4
 
-import pymop
 from pymop import utils
 from pymop.particles import ParticleSoup
 from pymop.schematic import bless_schematics
-from pymop.visitors import (PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor,
-                            PyMopEdgeVisitor)
+from pymop.visitors import PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor, PyMopEdgeVisitor
 # Load in Custom Classes
 from pymop_extra import *
 

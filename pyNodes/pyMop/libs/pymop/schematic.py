@@ -2,9 +2,9 @@ import lxifc
 import lx
 import lxu
 
-from pymop.preferences import Schematic as SCHEM
-from pymop.preferences import SERVER_NAME
-from pymop import utils
+from .preferences import Schematic as SCHEM
+from .preferences import SERVER_NAME
+from . import utils
 
 MESH_SRV = lx.service.Mesh()
 SCENE_SRV = lxu.service.Scene()
@@ -261,5 +261,6 @@ def bless_schematics():
     lx.bless(SchematicParticleInputs, SCHEM.PTCL_GRAPH, tags)
 
     # Add all schematic graphs to a list and return it
-    return (SCHEM.MESH_GRAPH, SCHEM.CURV_GRAPH, SCHEM.FALL_GRAPH,
-            SCHEM.PTCL_GRAPH)
+    return (
+        SCHEM.MESH_GRAPH, SCHEM.CURV_GRAPH, SCHEM.FALL_GRAPH, SCHEM.PTCL_GRAPH
+    )

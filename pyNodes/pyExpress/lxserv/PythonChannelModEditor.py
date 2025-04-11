@@ -3,8 +3,8 @@ import traceback, time, re, os, zipfile
 import modo, lx, lxifc
 import lxu.select, lxu.command
 import PySide
-from PySide import *
-from PySide.QtCore import Qt
+from PySide6 import *
+from PySide6.QtCore import Qt
 import pyExpressEditor
 from pyExpressEditor import *
 

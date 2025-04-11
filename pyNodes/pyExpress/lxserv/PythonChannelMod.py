@@ -1,9 +1,11 @@
 # python
-import os, math, traceback
-import modo, lx, lxu, lxifc
-from modo import constants as c
+import os
+import math
+import traceback
+
+import lx, lxu, lxifc
 from modo import Vector3
-import traceback, time, PySide
+import PySide6
 
 SERVER_NAME = "modini.pyExpress"
 SCHEM_MESH_GRAPH = "pyExpMeshes"
@@ -321,7 +323,7 @@ class pyChanModModifier(lxifc.Modifier):
             if len(execPython) > 0:
                 try:
                     # Attempt to execute the code
-                    exec execPython  # in myDict
+                    exec(execPython)  # in myDict
                     # Reset Error line
                     try:
                         self.setLine(self.item.UniqueName(), 0)
@@ -358,7 +360,7 @@ class pyChanModModifier(lxifc.Modifier):
             self.setOutput("pyFloatOut", 8)
 
     def setLine(self, itemName, line):
-        tops = PySide.QtGui.QApplication.topLevelWidgets()
+        tops = PySide6.QtGui.QApplication.topLevelWidgets()
         for top in tops:
             if top.windowTitle() == "PyExpress Editor: " + itemName:
                 child = top.children()[2]
@@ -410,7 +412,7 @@ class pyChanModModifier(lxifc.Modifier):
             chan_idx, valueType = self.outputDict[output]
 
             if valueType in self.floatList:
-                if type(value) in [type(1), type(1.0), type(1L)]:
+                if isinstance(value, (int, float)):
                     self._attr.SetFlt(chan_idx, value)
 
             if valueType in self.intList:
@@ -504,7 +506,7 @@ class pyChanServer(lxifc.EvalModifier):
         # Set the meta item
         #self.meta.current_item = item.Ident()
         #print "Eval_Next"
-        print "order", lxu.object.Item(item).UniqueName()
+        print("order", lxu.object.Item(item).UniqueName())
         return item, 0
 
     def eval_Alloc(self, item, index, eval):

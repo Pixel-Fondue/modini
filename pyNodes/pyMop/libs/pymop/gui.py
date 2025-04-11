@@ -5,27 +5,32 @@ from pathlib import Path
 import json
 import sys
 import os
+
 import lx
 import lxu
 import modo
 from lxu.object import Item
 
 try:
-    from PySide.QtCore import Qt
-    from PySide.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon)
-    from PySide.QtGui import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
-                              QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
-                              QMenu, QAction)
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QTextOption, QTextCursor, QKeySequence, QIcon, QAction
+    from PySide6.QtWidgets import (
+        QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
+        QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
+        QMenu
+    )
 except ImportError:
     from PySide2.QtCore import Qt
-    from PySide2.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon)
-    from PySide2.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
-                                   QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
-                                   QMenu, QAction)
+    from PySide2.QtGui import QTextOption, QTextCursor, QKeySequence, QIcon
+    from PySide2.QtWidgets import (
+        QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
+        QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
+        QMenu, QAction
+    )
 
-from pymop.preferences import Styles, Paths
-from pymop import utils
-from pymop.editor import ScriptInputWidget, PythonHighlighter
+from . import utils
+from .preferences import Styles, Paths
+from .editor import ScriptInputWidget, PythonHighlighter
 
 PLATFORM = sys.platform
 SERVER_NAME = "PythonMeshOpEditor"
@@ -60,7 +65,12 @@ class PyMopHelpGUI(QMainWindow):
         self.text_edit = QPlainTextEdit()
         self.text_edit.setSizePolicy(QSizePolicy.Expanding,
                                      QSizePolicy.Expanding)
-        self.text_edit.setTabStopWidth(28)
+        if hasattr(self.text_edit, 'setTabStopDistance'):
+            # Set tab stop distance for PySide6
+            self.text_edit.setTabStopDistance(28)
+        else:
+            # Set tab stop width for PySide2
+            self.text_edit.setTabStopWidth(28)
         self.text_edit.setUndoRedoEnabled(True)
         self.text_edit.setFocusPolicy(Qt.StrongFocus)
         self.text_edit.setFocus(Qt.OtherFocusReason)
@@ -494,7 +504,12 @@ class PyMopEditorGUI(QMainWindow):
         """Method to build the editor."""
         self.code_edit = ScriptInputWidget(self, parent=self, tabs=False)
         self.code_edit.setObjectName("code_editor")
-        self.code_edit.setTabStopWidth(28)
+        if hasattr(self.code_edit, 'setTabStopDistance'):
+            # Set tab stop distance for PySide6
+            self.code_edit.setTabStopDistance(28)
+        else:
+            # Set tab stop width for PySide2
+            self.code_edit.setTabStopWidth(28)
         self.code_edit.setUndoRedoEnabled(True)
         self.code_edit.setFocusPolicy(Qt.StrongFocus)
         self.code_edit.setFocus(Qt.OtherFocusReason)
@@ -511,7 +526,12 @@ class PyMopEditorGUI(QMainWindow):
         # Build Notes
         self.note_edit = QPlainTextEdit()
         self.note_edit.setObjectName("note_editor")
-        self.note_edit.setTabStopWidth(28)
+        if hasattr(self.note_edit, 'setTabStopDistance'):
+            # Set tab stop distance for PySide6
+            self.note_edit.setTabStopDistance(28)
+        else:
+            # Set tab stop width for PySide2
+            self.note_edit.setTabStopWidth(28)
         self.note_edit.setUndoRedoEnabled(True)
         self.note_edit.setFocusPolicy(Qt.StrongFocus)
         self.note_edit.setFocus(Qt.OtherFocusReason)
@@ -525,7 +545,12 @@ class PyMopEditorGUI(QMainWindow):
         self.syntax_edit = QPlainTextEdit()
         self.syntax_edit.setObjectName("syntax_editor")
         self.syntax_edit.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.syntax_edit.setTabStopWidth(28)
+        if hasattr(self.syntax_edit, 'setTabStopDistance'):
+            # Set tab stop distance for PySide6
+            self.syntax_edit.setTabStopDistance(28)
+        else:
+            # Set tab stop width for PySide2
+            self.syntax_edit.setTabStopWidth(28)
         self.syntax_edit.setFocusPolicy(Qt.StrongFocus)
         self.syntax_edit.setFocus(Qt.OtherFocusReason)
         self.syntax_edit.setWordWrapMode(QTextOption.NoWrap)  # WordWrap
@@ -540,7 +565,12 @@ class PyMopEditorGUI(QMainWindow):
         self.info_edit = QPlainTextEdit()
         self.info_edit.setObjectName("info_editor")
         self.info_edit.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.info_edit.setTabStopWidth(28)
+        if hasattr(self.info_edit, 'setTabStopDistance'):
+            # Set tab stop distance for PySide6
+            self.info_edit.setTabStopDistance(28)
+        else:
+            # Set tab stop width for PySide2
+            self.info_edit.setTabStopWidth(28)
         self.info_edit.setFocusPolicy(Qt.StrongFocus)
         self.info_edit.setFocus(Qt.OtherFocusReason)
         self.info_edit.setWordWrapMode(QTextOption.NoWrap)  # WordWrap
