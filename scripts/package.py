@@ -1,26 +1,25 @@
-import os
 import sys
 import json
 import py_compile
+from shutil import rmtree
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from .utils import make_index, format_configs
 from .prefs import Paths, ModiniKit, KITS, SKIP_TYPES, CORE_FILES
 
-
 version_info = sys.version_info
 python_version = f"{version_info.major}"
 
 
-def package(kit: ModiniKit):
+def package(kit: ModiniKit) -> None:
+    """Packages all kits and presets for Gumroad."""
     # (Type, compiled)
     build_types = [("indie", True), ("pro", True), ("source", False)]
     # Get all files in the kit directory and male sure no pyc files come along
     kit_files = [
         f for f in kit.source.glob("**/*")
-        if f.is_file()
-        and not f.name.endswith(SKIP_TYPES)
+        if f.is_file() and not f.name.endswith(SKIP_TYPES)
     ]
 
     message = f"{kit.name} Kit installation complete."
@@ -116,17 +115,14 @@ def package(kit: ModiniKit):
 
 
 def main():
-    # Set CWD to the root
-    cwd = os.getcwd()
-    if not cwd.endswith('modini'):
-        path_parts = Path(cwd).parts
-        root = Path(*path_parts[:path_parts.index('modini')+1])
-        os.chdir(root)
-    print(os.getcwd())
+    """Main poetry entry point."""
+    # Cleanup the build directory
+    rmtree(Paths.build, ignore_errors=True)
+
     for kit in KITS:
         package(kit)
 
 
-
 if __name__ == '__main__':
+    """Main module entry point."""
     main()

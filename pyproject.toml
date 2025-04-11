@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "pyNodes"
-version = "0.2.1"
+version = "2.2.0"
 description = "Python nodes for modo."
 authors = [
     "Shawn Frueh <shawnfrueh@live.com>"
