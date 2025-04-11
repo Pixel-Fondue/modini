@@ -1,7 +1,7 @@
 import subprocess
 from os import getcwd, chdir
 
-from utils import cleanup
+from .utils import cleanup
 
 
 def compile_kits() -> None:

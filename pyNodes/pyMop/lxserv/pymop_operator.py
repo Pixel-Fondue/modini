@@ -18,8 +18,7 @@ from pymop.log import ModiniLog, LogTypes
 from pymop.preferences import SERVER_NAME, LOG_NAME, Types, Channels, Schematic as SCHEM
 from pymop.particles import ParticleSoup
 from pymop.schematic import bless_schematics
-from pymop.visitors import (PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor,
-                            PyMopEdgeVisitor)
+from pymop.visitors import PyMopPointVisitor, PyMopPolyVisitor, PyMopMapVisitor, PyMopVisitor, PyMopEdgeVisitor
 # Load in Custom Classes
 from pymop_extra import *
 

@@ -3,18 +3,19 @@
 All resources needed to handle a custom logger.
 """
 from typing import Any
+
 import lx
 from lxu.object import LogEntry
 
 
-class LogTypes(object):
+class LogTypes():
     """ Different logging types that can be displayed in the Modo console. """
     MSG_INFO = lx.symbol.e_INFO
     MSG_WARNING = lx.symbol.e_WARNING
     MSG_ERROR = lx.symbol.e_FAILED
 
 
-class ModiniLog(object):
+class ModiniLog():
     """Class to help output to the Event Log using a specific log system."""
 
     def __init__(self, log_name: str):

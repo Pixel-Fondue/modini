@@ -1,7 +1,6 @@
 # python
 from lx import command, symbol, service, result, bless
 from lxu.object import Message
-from lxu.command import BasicCommand
 from lxifc import SessionListener
 
 from pymop import gui

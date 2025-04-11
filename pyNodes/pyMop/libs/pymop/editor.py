@@ -5,25 +5,32 @@ import re
 import lx
 
 try:
-    from PySide2.QtCore import Qt, QRegExp, QStringListModel, QRect, QSize
-    from PySide2.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
-                               QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
-                               QTextCharFormat, QTextDocument, QPaintEvent, QResizeEvent, QKeyEvent)
-    from PySide2.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
-                                   QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
-                                   QMenu, QAction, QCompleter, QTextEdit)
+    from PySide6.QtCore import Qt, QStringListModel, QRect, QSize, QRegularExpression as QRegExp
+    from PySide6.QtGui import (
+        QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen, QAction,
+        QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
+        QTextCharFormat, QTextDocument, QPaintEvent, QResizeEvent, QKeyEvent
+    )
+    from PySide6.QtWidgets import (
+        QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
+        QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
+        QMenu, QCompleter, QTextEdit
+    )
 except ImportError:
-    from PySide.QtCore import Qt, QRegExp, QRect, QSize
-    from PySide.QtGui import QStringListModel
-    from PySide.QtGui import (QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
-                              QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
-                              QTextCharFormat, QTextDocument, QPaintEvent, QResizeEvent, QKeyEvent)
-    from PySide.QtGui import (QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
-                              QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
-                              QMenu, QAction, QCompleter, QTextEdit)
+    from PySide2.QtCore import Qt, QRegExp, QStringListModel, QRect, QSize
+    from PySide2.QtGui import (
+        QTextOption, QTextCursor, QKeySequence, QIcon, QColor, QPen,
+        QSyntaxHighlighter, QPainter, QPalette, QTextFormat, QFont,
+        QTextCharFormat, QTextDocument, QPaintEvent, QResizeEvent, QKeyEvent
+    )
+    from PySide2.QtWidgets import (
+        QApplication, QMainWindow, QPlainTextEdit, QWidget, QVBoxLayout,
+        QSizePolicy, QTabWidget, QPushButton, QInputDialog, QMenuBar,
+        QMenu, QAction, QCompleter, QTextEdit
+    )
 
 import pydoc
-from pymop.preferences import Styles, SWAP_DICT
+from .preferences import Styles, SWAP_DICT
 
 ICONSIZE = 22
 FN_CTRLKEYNAME = "Ctrl"
@@ -136,7 +143,13 @@ class ScriptInputWidget(QPlainTextEdit):
         # Get the highest block count.
         max_num = max(1, self.blockCount())
         # Get the pixel width of the number as a string.
-        space = self.fontMetrics().width(str(max_num))
+        metrics = self.fontMetrics()
+        if hasattr(metrics, 'horizontalAdvance'):
+            # Use horizontalAdvance for PySide6
+            space = metrics.horizontalAdvance(str(max_num))
+        else:
+            # Fall back to width for PySide2
+            space = metrics.width(str(max_num))
         # Add 8 pixels for padding.
         return space + 8
 
@@ -752,7 +765,7 @@ class PythonHighlighter(QSyntaxHighlighter):
         self.makeRules()
 
     def highlightBlock(self, text: str) -> None:
-        """Override: Apply syntax highlighting to the given block of text.
+        """Apply syntax highlighting to the given block of text.
 
         Args:
             text (str): Text from the given block.
@@ -760,14 +773,20 @@ class PythonHighlighter(QSyntaxHighlighter):
         self.selected_text = text
         # Do other syntax formatting
         for exp, flag, style in self.rules:
-            index = exp.indexIn(text, 0)
-
-            while index >= 0:
-                # We actually want the index of the nth match
-                index = exp.pos(flag)
-                length = len(exp.cap(flag))
-                self.setFormat(index, length, style)
-                index = exp.indexIn(text, index + length)
+            if hasattr(exp, 'globalMatch'):  # PySide6
+                iterator = exp.globalMatch(text)
+                while iterator.hasNext():
+                    match = iterator.next()
+                    index = match.capturedStart(flag)
+                    length = match.capturedLength(flag)
+                    self.setFormat(index, length, style)
+            else:  # PySide2
+                index = exp.indexIn(text, 0)
+                while index >= 0:
+                    index = exp.pos(flag)
+                    length = len(exp.cap(flag))
+                    self.setFormat(index, length, style)
+                    index = exp.indexIn(text, index + length)
 
         self.setCurrentBlockState(0)
 
@@ -776,15 +795,22 @@ class PythonHighlighter(QSyntaxHighlighter):
         if not in_multiline:
             in_multiline = self.match_multiline(text, *self.tri_double)
 
+        # Handle whitespace rules
         for exp, flag, style in self.white_space_rules:
-            index = exp.indexIn(text, 0)
-
-            while index >= 0:
-                # We actually want the index of the nth match
-                index = exp.pos(flag)
-                length = len(exp.cap(flag))
-                self.setFormat(index, length, style)
-                index = exp.indexIn(text, index + length)
+            if hasattr(exp, 'globalMatch'):  # PySide6
+                iterator = exp.globalMatch(text)
+                while iterator.hasNext():
+                    match = iterator.next()
+                    index = match.capturedStart(flag)
+                    length = match.capturedLength(flag)
+                    self.setFormat(index, length, style)
+            else:  # PySide2
+                index = exp.indexIn(text, 0)
+                while index >= 0:
+                    index = exp.pos(flag)
+                    length = len(exp.cap(flag))
+                    self.setFormat(index, length, style)
+                    index = exp.indexIn(text, index + length)
 
     def format(self, color: QColor, style: str = "", name: str = None) -> QTextCharFormat:
         """Creates the Character formatter.
@@ -893,44 +919,54 @@ class PythonHighlighter(QSyntaxHighlighter):
     def match_multiline(self, text, delimiter, in_state, style):
         """Do highlighting of multi-line strings.
 
-        Notes:
-            ``delimiter`` should be a ``QRegExp`` for triple-single-quotes or triple-double-quotes,
-            and ``in_state`` should be a unique integer to represent the corresponding state changes
-            when inside those strings. Returns True if we're still inside a multi-line string when
-            this function is finished.
+        Args:
+            text (str): The text to highlight
+            delimiter (QRegExp/QRegularExpression): Regex for triple quotes
+            in_state (int): State identifier for multi-line strings
+            style (QTextCharFormat): The style to apply
+
+        Returns:
+            bool: True if still inside a multi-line string
         """
-        # If inside triple-single quotes, start at 0
         if self.previousBlockState() == in_state:
             start = 0
             add = 0
-        # Otherwise, look for the delimiter on this line
         else:
-            start = delimiter.indexIn(text)
-            # Move past this match
-            add = delimiter.matchedLength()
+            if hasattr(delimiter, 'match'):  # PySide6
+                match = delimiter.match(text)
+                start = match.capturedStart() if match.hasMatch() else -1
+                add = match.capturedLength() if match.hasMatch() else 0
+            else:  # PySide2
+                start = delimiter.indexIn(text)
+                add = delimiter.matchedLength()
 
-        # As long as there's a delimiter match on this line...
         while start >= 0:
-            # Look for the ending delimiter
-            end = delimiter.indexIn(text, start + add)
-            # Ending delimiter on this line?
-            if end >= add:
-                length = end - start + add + delimiter.matchedLength()
-                self.setCurrentBlockState(0)
-            # No; multi-line string
-            else:
-                self.setCurrentBlockState(in_state)
-                length = len(text) - start + add
-            # Apply formatting
-            self.setFormat(start, length, style)
-            # Look for the next match
-            start = delimiter.indexIn(text, start + length)
+            if hasattr(delimiter, 'match'):  # PySide6
+                match = delimiter.match(text, start + add)
+                end = match.capturedStart() if match.hasMatch() else -1
+                if end >= add:
+                    length = end - start + add + match.capturedLength()
+                    self.setCurrentBlockState(0)
+                else:
+                    self.setCurrentBlockState(in_state)
+                    length = len(text) - start + add
+                # Look for next match
+                match = delimiter.match(text, start + length)
+                start = match.capturedStart() if match.hasMatch() else -1
+            else:  # PySide2
+                end = delimiter.indexIn(text, start + add)
+                if end >= add:
+                    length = end - start + add + delimiter.matchedLength()
+                    self.setCurrentBlockState(0)
+                else:
+                    self.setCurrentBlockState(in_state)
+                    length = len(text) - start + add
+                # Look for next match
+                start = delimiter.indexIn(text, start + length)
 
-        # Return True if still inside a multi-line string, False otherwise
-        if self.currentBlockState() == in_state:
-            return True
-        else:
-            return False
+            self.setFormat(start, length, style)
+
+        return self.currentBlockState() == in_state
 
 
 class PyMopDocstring(QMainWindow):

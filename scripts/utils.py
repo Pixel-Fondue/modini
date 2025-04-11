@@ -1,7 +1,8 @@
 from pathlib import Path
 from shutil import rmtree
 from typing import List, Tuple
-from prefs import Paths, ModiniKit
+
+from .prefs import Paths, ModiniKit
 
 
 def format_configs(kit: ModiniKit, prod: str) -> Tuple[str, List[Tuple[str, str]]]:

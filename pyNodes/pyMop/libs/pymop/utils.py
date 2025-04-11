@@ -9,6 +9,8 @@ import os
 import sys
 import math
 import json
+from typing import List, Any
+
 import lx
 import lxu
 from modo.dialogs import yesNo, alert
@@ -16,10 +18,10 @@ from modo import Matrix3, Matrix4, Quaternion
 
 # Global services
 MESH_SRV = lx.service.Mesh()
-SCENE_SRV = lxu.service.Scene()
-CMD_SRV = lx.service.Command()
-VALUE_SRV = lxu.service.Value()
 PLAT_SRV = lx.service.Platform()
+CMD_SRV = lx.service.Command()
+SCENE_SRV = lxu.service.Scene()
+VALUE_SRV = lxu.service.Value()
 SCENE_SEL = lxu.select.SceneSelection()
 ITEM_SEL = lxu.select.ItemSelection()
 CHAN_SEL = lxu.select.ChannelSelection()
@@ -378,7 +380,7 @@ def matrix_to_list(matrix, m_type="column"):
 
 
 def list_to_mat(matrix_list, m_type="column"):
-    """ Method to convert a matrix set into a modo Matrix class
+    """Method to convert a matrix set into a modo Matrix class
 
     Args:
         matrix_list: The incoming matrix ser
@@ -807,40 +809,37 @@ def get_range(int_range):
             return range_list
 
 
-def set_channel(item, channel, value):
-    """ Method to set the channel on an item.
+def set_channel(item: lxu.object.Item, channel: str, value: Any) -> None:
+    """Sets a channel value on an item.
 
     Args:
-        item (lxu.object.Item): Item to set the channel on.
-        channel (str): Name of the channel to set.
-        value (any): Value to set the channel to.
+        item: Item to set the channel on
+        channel: Name of the channel to set
+        value: Value to set the channel to
     """
-    # Check long and basestring
-    if sys.version_info.major == 2:
-        # Python 2 uses long, only check if python 2
-        if isinstance(value, long):
-            value = int(value)
-        if isinstance(value, basestring):
-            value = str(value)
+    # Determine action layer based on value type
+    action = (
+        lx.symbol.s_ACTIONLAYER_SETUP if isinstance(value, str)
+        else lx.symbol.s_ACTIONLAYER_EDIT
+    )
 
-    if isinstance(value, str):
-        # Strings can only be set in setup mode.
-        action = lx.symbol.s_ACTIONLAYER_SETUP
-    else:
-        action = lx.symbol.s_ACTIONLAYER_EDIT
+    # Get channel write interface
     channel_read = item.Context().Channels(action, 0.0)
     channel_write = lx.object.ChannelWrite(channel_read)
-    # Get the channel ID
+
+    # Get channel index
     channel_index = item.ChannelLookup(channel)
-    # Since we might be outside of a command lets wrap this up in its own command block to be safe.
-    CMD_SRV.BlockBegin("Setting channel: {} to {}".format(channel, value), 0)
+
+    # Use command block for setting channel
+    CMD_SRV.BlockBegin(f"Setting channel: {channel} to {value}", 0)
+
     if isinstance(value, str):
         channel_write.String(item, channel_index, value)
-    if isinstance(value, (int, bool)):
+    elif isinstance(value, (bool, int)):
         channel_write.Integer(item, channel_index, value)
-    if isinstance(value, float):
+    elif isinstance(value, float):
         channel_write.Double(item, channel_index, value)
-    # Wrap up the Command Block
+
     CMD_SRV.BlockEnd()
 
 
@@ -882,24 +881,27 @@ def parse_error(error):
     return 0
 
 
-def get_code_block(line, code):
-    """Extract the current, previous and next line of code to which the error has occurred.
+def get_code_block(line: int, code: List[str]) -> str:
+    """Extract the current, previous and next line of code where the error occurred.
 
     Args:
-        line (int): The line number the error has occurred on.
-        code (list[str]): PyMop code blocks.
+        line: The line number where the error occurred
+        code: List of code lines
 
     Returns:
-        exception (str): The formatted code block.
+        The formatted code block showing context around the error
     """
-    exception = ""
-    # Print the line that has the error.
+    lines = []
+
+    # Add previous line if it exists
     if line - 2 >= 0:
-        # If there is a previous line
-        exception += "   {}| {}\n".format(line - 1, code[line - 2])
-    # The line in which the error is present.
-    exception += ">{}| {}\n".format(line, code[line - 1])
+        lines.append(f"   {line-1}| {code[line-2]}")
+
+    # Add error line with marker
+    lines.append(f">{line}| {code[line-1]}")
+
+    # Add next line if it exists
     if line + 1 <= len(code):
-        # If there is a post line.
-        exception += "   {}| {}".format(line + 1, code[line])
-    return exception
+        lines.append(f"   {line+1}| {code[line]}")
+
+    return "\n".join(lines)
