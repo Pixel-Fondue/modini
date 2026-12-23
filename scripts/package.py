@@ -1,21 +1,14 @@
-import sys
 import json
-import py_compile
-from shutil import rmtree
 from pathlib import Path
+from typing import Iterable, Optional
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from .utils import make_index, format_configs
+from .utils import make_index, format_configs, cleanup
 from .prefs import Paths, ModiniKit, KITS, SKIP_TYPES, CORE_FILES
-
-version_info = sys.version_info
-python_version = f"{version_info.major}"
 
 
 def package(kit: ModiniKit) -> None:
     """Packages all kits and presets for Gumroad."""
-    # (Type, compiled)
-    build_types = [("indie", True), ("pro", True), ("source", False)]
     # Get all files in the kit directory and male sure no pyc files come along
     kit_files = [
         f for f in kit.source.glob("**/*")
@@ -25,53 +18,38 @@ def package(kit: ModiniKit) -> None:
     message = f"{kit.name} Kit installation complete."
 
     # Build Core plugins
-    for build_type in build_types:
-        kit_prod = f"{kit.name}_{build_type[0]}"
-        print("Building:", kit_prod)
-        # Build the index.xml file
-        index_data = make_index(kit.source, kit_files, message, comp=build_type[1])
-        # Format the name of the lpk package.
-        lpk_name = f"{kit_prod}_{kit.version}_py{python_version}.lpk"
-        # Get the full path.
-        lpk_path = kit.build / lpk_name
-        kit.build.mkdir(parents=True, exist_ok=True)
-        # Update the index.xml
-        index_cfg_data, cfg_data = format_configs(kit, build_type[0])
+    kit_prod = f"{kit.name}_pro"
+    print("Building:", kit_prod)
+    # Build the index.xml file
+    index_data = make_index(kit.source, kit_files, message)
+    # Format the name of the lpk package.
+    lpk_name = f"{kit_prod}_{kit.version}.lpk"
+    # Get the full path.
+    lpk_path = kit.build / lpk_name
+    kit.build.mkdir(parents=True, exist_ok=True)
+    # Update the index.xml
+    index_cfg_data, cfg_data = format_configs(kit, "pro")
 
-        # Build the LPK file.
-        with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
-            # Add the license
-            lpk.write(Paths.license_path, "license")
-            # Write out the index.xml file so that the lpk knows how to unpack
-            lpk.writestr("index.xml", index_data)
-            # Write out the index.config file
-            lpk.writestr("index.cfg", index_cfg_data)
-            # Format and write out the cfg files
-            for cfg_file in cfg_data:
-                lpk.writestr(Path("configs", cfg_file[0]).as_posix(), cfg_file[1])
+    # Build the LPK file.
+    with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
+        # Add the license
+        lpk.write(Paths.license_path, "license")
+        # Write out the index.xml file so that the lpk knows how to unpack
+        lpk.writestr("index.xml", index_data)
+        # Write out the index.config file
+        lpk.writestr("index.cfg", index_cfg_data)
+        # Format and write out the cfg files
+        for cfg_file in cfg_data:
+            lpk.writestr(Path("configs", cfg_file[0]).as_posix(), cfg_file[1])
 
-            # Iterate over each file that was in the kit directory and write it into the zip file.
-            for kit_file in kit_files:
-                kit_file_rel = kit_file.relative_to(kit.source)
-                # Skip any files that will be written directly
-                if kit_file.name in CORE_FILES or kit_file.parent.name == "configs":
-                    continue
-                # Check if we need to compile any code.
-                if kit_file.name in kit.safe_files:
-                    # Write the file into the zip.
-                    lpk.write(kit_file, kit_file_rel)
-                elif kit_file.suffix == ".py" and build_type[1] and "presets" not in kit_file.parts:
-                    kit_file_comp = kit_file.with_suffix('.pyc')
-                    kit_file_rel_comp = kit_file_rel.with_suffix('.pyc')
-                    # Compile the python file
-                    py_compile.compile(str(kit_file), str(kit_file_comp))
-                    # Write the compiled file to the zip file.
-                    lpk.write(kit_file_comp, kit_file_rel_comp)
-                    # Clear compiled files.
-                    kit_file_comp.unlink()
-                else:
-                    # Write the file into the zip.
-                    lpk.write(kit_file, kit_file.relative_to(kit.source))
+        # Iterate over each file that was in the kit directory and write it into the zip file.
+        for kit_file in kit_files:
+            kit_file_rel = kit_file.relative_to(kit.source)
+            # Skip any files that will be written directly
+            if kit_file.name in CORE_FILES or kit_file.parent.name == "configs":
+                continue
+            # Write the source file into the zip.
+            lpk.write(kit_file, kit_file_rel)
 
     # Build Presets
     if not kit.preset_build.exists():
@@ -114,12 +92,22 @@ def package(kit: ModiniKit) -> None:
                     lpk.write(preset_file, preset_file.relative_to(preset_dir))
 
 
-def main():
-    """Main poetry entry point."""
-    # Cleanup the build directory
-    rmtree(Paths.build, ignore_errors=True)
+def main(nodes: Optional[Iterable[str]] = None):
+    """Main entry point for packaging the kits."""
+    if nodes is None:
+        kits = KITS
+    else:
+        node_names = set(nodes)
+        kits_by_node = {kit.source.name: kit for kit in KITS}
+        unknown_nodes = node_names - kits_by_node.keys()
+        if unknown_nodes:
+            raise ValueError(f"Unknown kit source folder(s): {', '.join(sorted(unknown_nodes))}")
+        kits = [kit for kit in KITS if kit.source.name in node_names]
 
-    for kit in KITS:
+    # Cleanup the selected build directories
+    cleanup(kits)
+
+    for kit in kits:
         package(kit)
 
 

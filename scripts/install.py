@@ -13,8 +13,8 @@ def main() -> None:
         install_path = Path("~/Library/Application Support/Luxology/Kits").expanduser()
 
     # The name of the kit to copy over
-    nodes = {"pyMop": "pythonMeshOp", "pyExpress": "pythonExpress"}
-    nodes = {"pyMop": "pythonMeshOp"}
+    nodes = {"py_mop": "pythonMeshOp", "py_express": "pythonExpress"}
+    nodes = {"py_mop": "pythonMeshOp"}
 
     for node, node_name in nodes.items():
         # Get the local path to the kit

@@ -1,6 +1,6 @@
 from pathlib import Path
 from shutil import rmtree
-from typing import List, Tuple
+from typing import Iterable, List, Tuple
 
 from .prefs import Paths, ModiniKit
 
@@ -28,14 +28,20 @@ def format_configs(kit: ModiniKit, prod: str) -> Tuple[str, List[Tuple[str, str]
     return index_data, cfg_list
 
 
-def cleanup() -> None:
-    """Cleans up all build files."""
-    if Paths.build.exists():
-        rmtree(Paths.build)
-    Paths.build.mkdir(parents=True)
+def cleanup(kits: Iterable[ModiniKit]) -> None:
+    """Cleans up generated files for the selected kits."""
+    for kit in kits:
+        if kit.build.exists():
+            for package in kit.build.glob("*.lpk"):
+                package.unlink()
+
+        if kit.preset_build.exists():
+            rmtree(kit.preset_build)
+
+    Paths.build.mkdir(parents=True, exist_ok=True)
 
 
-def make_index(folder: Path, files: List[Path], message, preset=None, comp=False) -> str:
+def make_index(folder: Path, files: List[Path], message, preset=None) -> str:
     """ Method to generate the body of an index.xml for packaging example files.
 
     Args:
@@ -43,12 +49,9 @@ def make_index(folder: Path, files: List[Path], message, preset=None, comp=False
         files (list(Path)): List of files in the folder.
         message (str): The message to display to the user after installing the lpk.
         preset (str): If we are writing out a preset.
-        comp (bool): If the python files are being compiled.
-
     Returns:
         xml (str): the generated index.xml template.
     """
-    no_compile = ["help.py", "pymop_extra.py"]
     # Header
     xml = '<?xml version="1.0" encoding="utf-8"?>'
     # Modo 10+
@@ -62,11 +65,6 @@ def make_index(folder: Path, files: List[Path], message, preset=None, comp=False
             path_source = Path("pythonMeshOp", kit_file.relative_to(folder.parent)).as_posix()
             path_kit = kit_file.relative_to(folder).as_posix()
         else:
-            if comp and \
-                    "presets" not in kit_file.parts and \
-                    kit_file.name.endswith('.py') and \
-                    kit_file.name not in no_compile:
-                kit_file = kit_file.with_suffix('.pyc')
             path_source = Path("pythonMeshOp", kit_file.relative_to(folder)).as_posix()
             path_kit = kit_file.relative_to(folder).as_posix()
 
