@@ -1,40 +1,44 @@
-[tool.poetry]
-name = "pyNodes"
+[project]
+name = "py_nodes"
 version = "2.2.0"
 description = "Python nodes for modo."
 authors = [
-    "Shawn Frueh <shawnfrueh@live.com>"
+    {"name"="Shawn Frueh", "email"="shawnfrueh@live.com"},
 ]
-license = "LICENSE"
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
-package-mode = true
+requires-python = ">=3.7,<3.10"
 
-[tool.poetry.dependencies]
-python = ">=3.9,<3.10"
 
-[tool.poetry.group.dev.dependencies]
-# Add your development dependencies here
-PySide6 = "6.3.1"
-toml = "0.10.2"
-modo-api = "^15.1.2"
+dependencies = [
+    "modo-api>=15.1.2,<16.0.0",
+    "PySide6>=6.3.1,<7.0.0",
+    "rich>=13.8.1",
+    "toml>=0.10.2,<0.11.0",
+]
 
-[tool.poetry.group.kit]
-# Kits required for modo_kit_central
-optional = false
+[tool.uv]
+package = true
+default-groups = ["kit"]
 
-[tool.poetry.group.kit.dependencies]
-# Add your kit dependencies here
+[dependency-groups]
+kit = [
+    # Add your kit dependencies here
+]
 
 [build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["py_nodes", "scripts"]
 
 [modo.kit]
 short_name = "mkc"
 label = "Modo Kit Central"
 lpk_name = "modo_kit_central_{version}.lpk"
 
-[tool.poetry.scripts]
+[project.scripts]
 install = "scripts.install:main"
-build = "scripts.build:main"
 pack = "scripts.package:main"

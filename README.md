@@ -1,19 +1,38 @@
-## Initial setup
+## Packaging
 
-#### Ensure python 3.7+ is installed
-windows: 
-```shell
-winget install -e --id Python.Python.3.7
-```
-Ensure pyenv is installed
-windows: 
-```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/pyenv-win/pyenv-win/master/pyenv-win/install-pyenv-win.ps1" -OutFile "./install-pyenv-win.ps1"; &"./install-pyenv-win.ps1"
-```
+Add kit libraries with `uv add --group kit <package>`; this default group is installed by `uv sync`.
+
+Package all configured kits as PRO packages:
 
 ```shell
+uv run pack
+```
+
+Package only a specific kit source folder, such as `py_mop`:
+
+```shell
+uv run pack --node py_mop
+```
+
+Pass multiple folder names after `--node` to package more than one kit. Node kits and their presets are packaged as separate LPK files.
+
+```text
 LPK info: 
 Paths must be present: 
 ~\AppData\Roaming\Assets
 ~\AppData\Roaming\Samples
+```
+
+## Local installation
+
+Install all configured kits into the current user's Modo Kits directory:
+
+```shell
+uv run install
+```
+
+Pass one or more kit source folder names after `--node` to install only those kits:
+
+```shell
+uv run install --node py_mop
 ```

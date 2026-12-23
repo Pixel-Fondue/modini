@@ -4,5 +4,8 @@
 
 # Build specific
 build
-
+dist
 *.pyc
+
+# Secrets
+*.env*
