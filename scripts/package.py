@@ -1,14 +1,22 @@
 import json
+import argparse
 from pathlib import Path
-from typing import Iterable, Optional
 from zipfile import ZipFile, ZIP_DEFLATED
+
+from rich.console import Console
 
 from .utils import make_index, format_configs, cleanup
 from .prefs import Paths, ModiniKit, KITS, SKIP_TYPES, CORE_FILES
 
+console = Console()
+
 
 def package(kit: ModiniKit) -> None:
-    """Packages all kits and presets for Gumroad."""
+    """Packages all kits and presets for Modini.
+
+    Args:
+        kit: The kit to package.
+    """
     # Get all files in the kit directory and male sure no pyc files come along
     kit_files = [
         f for f in kit.source.glob("**/*")
@@ -18,14 +26,13 @@ def package(kit: ModiniKit) -> None:
     message = f"{kit.name} Kit installation complete."
 
     # Build Core plugins
-    kit_prod = f"{kit.name}_pro"
-    print("Building:", kit_prod)
     # Build the index.xml file
     index_data = make_index(kit.source, kit_files, message)
     # Format the name of the lpk package.
-    lpk_name = f"{kit_prod}_{kit.version}.lpk"
+    lpk_name = f"{kit.name}_{kit.version}.lpk"
     # Get the full path.
     lpk_path = kit.build / lpk_name
+    console.print(f"Building [bold green]kit {kit.name}[/bold green] to [blue]{lpk_path}[/blue]")
     kit.build.mkdir(parents=True, exist_ok=True)
     # Update the index.xml
     index_cfg_data, cfg_data = format_configs(kit, "pro")
@@ -65,7 +72,6 @@ def package(kit: ModiniKit) -> None:
         info_file = preset_dir / "info.json"
 
         if info_file.exists():
-            print("Building:", preset_dir.name)
             preset_files = [
                 f for f in preset_dir.glob("**/*")
                 if f.is_file()
@@ -80,6 +86,9 @@ def package(kit: ModiniKit) -> None:
             lpk_name = f"{preset_dir.name}_{preset_version}.lpk".replace(" ", "_")
             # Get the full path.
             lpk_path = kit.preset_build / lpk_name
+            console.print(
+                f"Building [yellow]preset {preset_dir.name}[/yellow] to [blue]{lpk_path}[/blue]"
+            )
             # kit.preset_build.mkdir(parents=True, exist_ok=True)
             # Build the LPK file.
             with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:
@@ -92,8 +101,17 @@ def package(kit: ModiniKit) -> None:
                     lpk.write(preset_file, preset_file.relative_to(preset_dir))
 
 
-def main(nodes: Optional[Iterable[str]] = None):
+def main():
     """Main entry point for packaging the kits."""
+    parser = argparse.ArgumentParser(description="Package Modo kits.")
+    parser.add_argument(
+        "--node",
+        nargs="+",
+        choices=tuple(kit.source.name for kit in KITS),
+        help="kit source folder(s) to package (default: all)",
+    )
+    nodes = parser.parse_args().node
+
     if nodes is None:
         kits = KITS
     else:

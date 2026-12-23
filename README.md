@@ -1,24 +1,38 @@
-## Build
+## Packaging
 
 Add kit libraries with `uv add --group kit <package>`; this default group is installed by `uv sync`.
 
-Build all configured kits as PRO packages:
+Package all configured kits as PRO packages:
 
 ```shell
-uv run build
+uv run pack
 ```
 
-Build only a specific kit source folder, such as `py_mop`:
+Package only a specific kit source folder, such as `py_mop`:
 
 ```shell
-uv run build --node py_mop
+uv run pack --node py_mop
 ```
 
-Pass multiple folder names after `--node` to build more than one kit. The build includes Python source files without compiling them.
+Pass multiple folder names after `--node` to package more than one kit. Node kits and their presets are packaged as separate LPK files.
 
 ```text
 LPK info: 
 Paths must be present: 
 ~\AppData\Roaming\Assets
 ~\AppData\Roaming\Samples
+```
+
+## Local installation
+
+Install all configured kits into the current user's Modo Kits directory:
+
+```shell
+uv run install
+```
+
+Pass one or more kit source folder names after `--node` to install only those kits:
+
+```shell
+uv run install --node py_mop
 ```

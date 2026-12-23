@@ -1,0 +1,46 @@
+name: Package and release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Package kits
+        run: uv run pack
+
+      - name: Get release tag
+        id: project
+        run: |
+          version=$(uv run python -c "import toml; print(toml.load('pyproject.toml')['project']['version'])")
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish LPK files
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.project.outputs.tag }}
+          name: ${{ steps.project.outputs.tag }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          files: build/**/*.lpk

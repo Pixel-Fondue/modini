@@ -21,7 +21,7 @@ def get_version(pyproject: Path) -> str:
 
 
 @dataclass
-class ModiniKit(object):
+class ModiniKit:
     """Kit data for the packaging system."""
     name: str
     source: Path
@@ -34,13 +34,18 @@ class ModiniKit(object):
 
 
 @dataclass(frozen=True)
-class Paths(object):
+class Paths:
     """Paths for the project."""
     root_path = Path(__file__).parent.parent.absolute()
     pyproject = root_path / "pyproject.toml"
     nodes_path = root_path / "py_nodes"
     license_path = root_path / "LICENSE"
     build = root_path / "build"
+    # Installation paths
+    install_path = {
+        "win32": Path("~/AppData/Roaming/Luxology/Kits").expanduser(),
+        "darwin": Path("~/Library/Application Support/Luxology/Kits").expanduser(),
+    }
 
 
 KITS = [
