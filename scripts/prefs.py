@@ -59,4 +59,14 @@ KITS = [
         configs=Paths.nodes_path / "py_mop" / "configs",
         version=get_version(Paths.pyproject),
     ),
+    ModiniKit(
+        name="PythonChannelMod",
+        source=Paths.nodes_path / "py_express",
+        build=Paths.build / "py_express",
+        preset=Paths.nodes_path / "py_express" / "presets",
+        preset_build=Paths.build / "py_express_presets",
+        index=Paths.nodes_path / "py_express" / "index.cfg",
+        configs=Paths.nodes_path / "py_express" / "configs",
+        version=get_version(Paths.pyproject),
+    ),
 ]

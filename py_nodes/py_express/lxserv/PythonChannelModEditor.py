@@ -183,7 +183,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         return self.exampleList
 
     def _print(self, TextEdit):
-        print repr( TextEdit.toPlainText() )
+        print(repr(TextEdit.toPlainText()))
 
     def setStatus(self, TextEdit, Status):
         if Status == 'Edited':
@@ -249,10 +249,10 @@ class pyModEditorGUI(QtGui.QMainWindow):
         if type == 'example':
             examples = os.listdir(self.exampleFolder)
             selExample, okToSave = QtGui.QInputDialog.getItem(self.InputWidget, "Export Example", "Select Example", examples, editable  = False)
-            print selExample
+            print(selExample)
             if okToSave:
                 lpkPath = modo.dialogs.customFile('fileSave', 'Export PyExpress Package', ['Package', 'Zip'], ['Package File', 'Zip File'], ext=['lpk', 'zip'])
-                print lpkPath
+                print(lpkPath)
                 if lpkPath:
                     exFilesList = []
                     exFileApp = exFilesList.append
@@ -269,7 +269,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
                         for name in exFiles:
                             #namePath = os.path.join(exRoot, name)
                             namePath = os.path.join(exRoot, name)
-                            print namePath
+                            print(namePath)
                             exFilePathsApp( namePath )
                             # Add file and replace \ characters with / for index.xml
                             exFileApp( namePath.split('presets\\'+selExample+'\\')[1].replace('\\', '/') )
@@ -280,7 +280,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
                     with zipfile.ZipFile(lpkPath, mode='w', compression=zipfile.ZIP_DEFLATED) as lpk:
                         lpk.writestr("index.xml", indexData)
                         for i, file in enumerate(exFilePaths):
-                            print file
+                            print(file)
                             lpk.write(file, exFilesList[i])
 
         else:

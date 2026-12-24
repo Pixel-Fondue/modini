@@ -21,9 +21,10 @@ def format_configs(kit: ModiniKit, prod: str) -> Tuple[str, List[Tuple[str, str]
         "modini_dev", kit_product).replace(
         "modini_ver", kit.version
     )
-    for cfg_file in kit.configs.iterdir():
-        cfg_data = cfg_file.read_text().replace("modini_dev", kit_product)
-        cfg_list.append((cfg_file.name, cfg_data))
+    if kit.configs.exists():
+        for cfg_file in kit.configs.iterdir():
+            cfg_data = cfg_file.read_text().replace("modini_dev", kit_product)
+            cfg_list.append((cfg_file.name, cfg_data))
 
     return index_data, cfg_list
 
@@ -41,7 +42,7 @@ def cleanup(kits: Iterable[ModiniKit]) -> None:
     Paths.build.mkdir(parents=True, exist_ok=True)
 
 
-def make_index(folder: Path, files: List[Path], message, preset=None) -> str:
+def make_index(folder: Path, files: List[Path], message, preset=None, kit_name="pythonMeshOp") -> str:
     """ Method to generate the body of an index.xml for packaging example files.
 
     Args:
@@ -49,6 +50,7 @@ def make_index(folder: Path, files: List[Path], message, preset=None) -> str:
         files (list(Path)): List of files in the folder.
         message (str): The message to display to the user after installing the lpk.
         preset (str): If we are writing out a preset.
+        kit_name (str): The name of the kit to target in the package.
     Returns:
         xml (str): the generated index.xml template.
     """
@@ -58,14 +60,14 @@ def make_index(folder: Path, files: List[Path], message, preset=None) -> str:
     xml += '\n<package version="1000">'
     # No need to restart
     restart = 'NO' if preset else 'YES'
-    xml += f'\n\t<kit name="pythonMeshOp" restart="{restart}">'
+    xml += f'\n\t<kit name="{kit_name}" restart="{restart}">'
     # For each file add target
     for kit_file in files:
         if preset:
-            path_source = Path("pythonMeshOp", kit_file.relative_to(folder.parent)).as_posix()
+            path_source = Path(kit_name, kit_file.relative_to(folder.parent)).as_posix()
             path_kit = kit_file.relative_to(folder).as_posix()
         else:
-            path_source = Path("pythonMeshOp", kit_file.relative_to(folder)).as_posix()
+            path_source = Path(kit_name, kit_file.relative_to(folder)).as_posix()
             path_kit = kit_file.relative_to(folder).as_posix()
 
         xml += f'\n\t\t<source target="{path_source}">{path_kit}</source>'

@@ -416,7 +416,7 @@ class ScriptInputWidget(QPlainTextEdit) :
         else :
             mode = 'commenting'
 
-        print mode
+        print(mode)
 
         newLines = []
         alteredLinesCount = 0

@@ -27,7 +27,7 @@ def package(kit: ModiniKit) -> None:
 
     # Build Core plugins
     # Build the index.xml file
-    index_data = make_index(kit.source, kit_files, message)
+    index_data = make_index(kit.source, kit_files, message, kit_name=kit.name)
     # Format the name of the lpk package.
     lpk_name = f"{kit.name}_{kit.version}.lpk"
     # Get the full path.
@@ -59,6 +59,9 @@ def package(kit: ModiniKit) -> None:
             lpk.write(kit_file, kit_file_rel)
 
     # Build Presets
+    if not kit.preset.exists():
+        return
+
     if not kit.preset_build.exists():
         kit.preset_build.mkdir(parents=True)
     else:
@@ -78,7 +81,9 @@ def package(kit: ModiniKit) -> None:
                 and not f.name.endswith(SKIP_TYPES)
             ]
             # Build the index.xml file
-            index_data = make_index(preset_dir, preset_files, message, preset=preset_dir.name)
+            index_data = make_index(
+                preset_dir, preset_files, message, preset=preset_dir.name, kit_name=kit.name
+            )
             # Get the version of the preset
             with info_file.open('r') as preset_info:
                 preset_version = json.load(preset_info).get("version", "1.0")
