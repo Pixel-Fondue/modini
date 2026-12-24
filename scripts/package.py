@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from rich.console import Console
 
-from .utils import make_index, format_configs, cleanup
+from .utils import make_index, format_configs, cleanup, stage_kit
 from .prefs import Paths, ModiniKit, KITS, SKIP_TYPES, CORE_FILES
 
 console = Console()
@@ -17,9 +17,11 @@ def package(kit: ModiniKit) -> None:
     Args:
         kit: The kit to package.
     """
+    # Stage the kit source with its shared files so the package includes them
+    source = stage_kit(kit)
     # Get all files in the kit directory and male sure no pyc files come along
     kit_files = [
-        f for f in kit.source.glob("**/*")
+        f for f in source.glob("**/*")
         if f.is_file() and not f.name.endswith(SKIP_TYPES)
     ]
 
@@ -27,7 +29,7 @@ def package(kit: ModiniKit) -> None:
 
     # Build Core plugins
     # Build the index.xml file
-    index_data = make_index(kit.source, kit_files, message, kit_name=kit.name)
+    index_data = make_index(source, kit_files, message, kit_name=kit.name)
     # Format the name of the lpk package.
     lpk_name = f"{kit.name}_{kit.version}.lpk"
     # Get the full path.
@@ -51,7 +53,7 @@ def package(kit: ModiniKit) -> None:
 
         # Iterate over each file that was in the kit directory and write it into the zip file.
         for kit_file in kit_files:
-            kit_file_rel = kit_file.relative_to(kit.source)
+            kit_file_rel = kit_file.relative_to(source)
             # Skip any files that will be written directly
             if kit_file.name in CORE_FILES or kit_file.parent.name == "configs":
                 continue

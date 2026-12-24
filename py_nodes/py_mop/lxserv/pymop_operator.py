@@ -56,9 +56,11 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
             add_chan (unknown): The COM object of the add channel.
         """
         # Cast the COM object into an AddChannel object.
+        utils.probe("pkg_SetupChannels", "start")
         add_chan = lxu.object.AddChannel(add_chan)
         # Add Code channel
         add_chan.NewChannel("code", lx.symbol.sTYPE_STRING)
+        utils.probe("pkg_SetupChannels", "code channel added")
 
     def cui_UIHints(self, name: str, chan_hint: Unknown):
         """ Updates the channel hint object.
@@ -67,11 +69,17 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
             name (str): The name of the channel to set the hit for.
             chan_hint (Unknown): The channel Hint Object.
         """
+        utils.probe("cui_UIHints", "name={} hint_type={}".format(name, type(chan_hint)))
         if name == "code":
-            hints = lx.object.UIHints(chan_hint)
-            # Set the height of the properties editor.
-            # Looks like 10 is the max.
-            hints.TextLines(10)
+            try:
+                hints = lx.object.UIHints(chan_hint)
+                # Set the height of the properties editor.
+                # Looks like 10 is the max.
+                hints.TextLines(10)
+                utils.probe("cui_UIHints", "TextLines(10) set on code")
+            except Exception:
+                utils.probe("cui_UIHints", "FAILED:\n{}".format(traceback.format_exc()))
+                raise
 
     def pkg_TestInterface(self, guid: str) -> bool:
         """ This method is required so that nexus knows what instance of this package to support.
@@ -92,6 +100,7 @@ class PyMopPackage(lxifc.Package, lxifc.ChannelUI):
         Returns:
             (PyMopInstance): An instance of this package.
         """
+        utils.probe("pkg_Attach", "creating PyMopInstance")
         return PyMopInstance()
 
 
@@ -256,11 +265,14 @@ class PyMopModifier(lxifc.Modifier):
         self.idx_time = self._eval.ReadTime()
         self._scene = lx.object.Item(item).Context()
 
+        utils.probe("PyMopModifier.__init__", "start item_type={}".format(type(item)))
         # Convert item to modo item
         mop_item = lx.object.Item(item)
 
         # Make sure the item has the required tags
-        utils.check_tags(mop_item)
+        utils.probe("PyMopModifier.__init__", "before check_tags")
+        utils.check_tags(lxu.object.Item(item))
+        utils.probe("PyMopModifier.__init__", "after check_tags")
 
         # Mesh inputs
         self.mesh_cnt = 0
@@ -356,6 +368,9 @@ class PyMopModifier(lxifc.Modifier):
             # Increment channel count
             self.chan_cnt += 1
 
+        utils.probe("PyMopModifier.__init__", "done mesh={} curve={} falloff={} particle={} chans={}".format(
+            self.mesh_cnt, self.curve_cnt, self.falloff_cnt, self.particle_cnt, self.chan_cnt))
+
     def mod_Test(self, item: Unknown, index: int) -> bool:
         """ This method is used to test weather or not any graphs have changed and thus the Mesh
             Operator should update. This update is not the mesh operator itself but an update to
@@ -392,6 +407,7 @@ class PyMopModifier(lxifc.Modifier):
             the mesh.
         """
 
+        utils.probe("mod_Evaluate", "start")
         # initialize the meshOp and pass all channels
         mesh_op = PyMeshOperation()
 
@@ -541,6 +557,7 @@ class PyMopServer(lxifc.EvalModifier):
         Returns:
             (PyMopModifier): An instance of the pyMopModifier() class
         """
+        utils.probe("eval_Alloc", "index={} item_type={}".format(index, type(item)))
         return PyMopModifier(item, item_eval)
 
 

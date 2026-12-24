@@ -5,7 +5,11 @@ import traceback
 
 import lx, lxu, lxifc
 from modo import Vector3
-import PySide6
+
+try:
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit
+except ImportError:
+    from PySide2.QtWidgets import QApplication, QPlainTextEdit
 
 SERVER_NAME = "modini.pyExpress"
 SCHEM_MESH_GRAPH = "pyExpMeshes"
@@ -198,6 +202,7 @@ class pyChanModModifier(lxifc.Modifier):
 
         self.userOuts = self.get_tag("UOUT")
         if self.userOuts:
+            self.userOuts = self.userOuts.split(",")
             # Clear the meta output list
             self.meta.OutputList = []
             for userOut in self.userOuts:
@@ -206,6 +211,7 @@ class pyChanModModifier(lxifc.Modifier):
             self.meta.OutputDict[self.item.Ident()] = self.userOuts
         self.userIns = self.get_tag("UINP")
         if self.userIns:
+            self.userIns = self.userIns.split(",")
             # Clear the meta input class
             self.meta.InputList = []
             for userIn in self.userIns:
@@ -307,12 +313,12 @@ class pyChanModModifier(lxifc.Modifier):
         remap = self.remap
 
         # Get the python code
-        if self.item.GetTag("DESC") is None:
+        if self.item.GetTag(lxu.lxID4("DESC")) is None:
             tagID = lxu.lxID4("DESC")
-            tag = lx.object.StringTag(self.item)
+            tag = lx.object.StringTag(self._item)
             tag.Set(tagID, "")
         else:
-            execPython = self.item.GetTag("DESC")
+            execPython = self.item.GetTag(lxu.lxID4("DESC"))
 
         # Get Value
         isEnabled = self._attr.GetInt(self._enableOp_index)
@@ -360,16 +366,11 @@ class pyChanModModifier(lxifc.Modifier):
             self.setOutput("pyFloatOut", 8)
 
     def setLine(self, itemName, line):
-        tops = PySide6.QtGui.QApplication.topLevelWidgets()
+        tops = QApplication.topLevelWidgets()
         for top in tops:
             if top.windowTitle() == "PyExpress Editor: " + itemName:
-                child = top.children()[2]
-                childCnt = len(child.children())
-                if childCnt > 1:
-                    editor = child.children()[1]
-                elif childCnt == 1:
-                    editor = child.children()[0]
-                if childCnt >= 1:
+                editor = top.findChild(QPlainTextEdit)
+                if editor is not None:
                     editor.error_line = int(line)
                     editor.highlightErrorLine()
 
@@ -377,14 +378,14 @@ class pyChanModModifier(lxifc.Modifier):
         output_data = ",".join(outputs_list)
 
         tagID = lxu.lxID4("UOUT")
-        tag = lx.object.StringTag(self.item)
+        tag = lx.object.StringTag(self._item)
         tag.Set(tagID, str(output_data))
 
     def TagInputs(self, inputs_list):
         output_data = ",".join(inputs_list)
 
         tagID = lxu.lxID4("UINP")
-        tag = lx.object.StringTag(self.item)
+        tag = lx.object.StringTag(self._item)
         tag.Set(tagID, str(output_data))
 
     def remap(self, value, to_min, to_max, from_min, from_max, clamp=False, invert=False):
@@ -462,7 +463,7 @@ class pyChanModModifier(lxifc.Modifier):
         for tag in ["ERRO", "DESC", "UINP", "UOUT"]:
             tag_id = lxu.lxID4(tag)
             if self.item.GetTag(tag_id) is None:
-                tag = lx.object.StringTag(self.item)
+                tag = lx.object.StringTag(self._item)
                 tag.Set(tag_id, "")
 
     def get_tag(self, tag):
@@ -472,7 +473,7 @@ class pyChanModModifier(lxifc.Modifier):
             tag (str): The name of the tag to set.
         """
         tagID = lxu.lxID4(tag)
-        tag = lx.object.StringTag(self.item)
+        tag = lx.object.StringTag(self._item)
         return tag.Get(tagID)
 
 

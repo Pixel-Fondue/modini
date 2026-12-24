@@ -2,7 +2,6 @@
 from typing import List
 import sys
 import re
-import lx
 
 try:
     from PySide6.QtCore import Qt, QStringListModel, QRect, QSize, QRegularExpression as QRegExp
@@ -30,7 +29,24 @@ except ImportError:
     )
 
 import pydoc
-from .preferences import Styles, SWAP_DICT
+
+try:
+    from .editor_styles import Styles, SWAP_DICT
+except ImportError:
+    from editor_styles import Styles, SWAP_DICT
+
+try:
+    import lx
+except ImportError:
+    # Standalone mode (outside Modo): stub the lx calls the editor makes.
+    class _LxStub(object):
+        def command(self, *args, **kwargs):
+            pass
+
+        def eval(self, *args, **kwargs):
+            return "0.78 0.78 0.78"
+
+    lx = _LxStub()
 
 ICONSIZE = 22
 FN_CTRLKEYNAME = "Ctrl"
@@ -705,14 +721,15 @@ class PythonHighlighter(QSyntaxHighlighter):
     # Syntax highlighter for the Python language.
     # https://wiki.python.org/moin/PyQt/Python%20syntax%20highlighting
 
-    def __init__(self, document: QTextDocument, parent: QWidget = None):
+    def __init__(self, document: QTextDocument, parent: QWidget = None, color_prefix: str = "pyMop"):
         """Initialization of the Python Syntax Highlighter.
 
         Args:
             document (QTextDocument): The document to apply the formatting rules to.
             parent (QWidget): The widget to set as the parent.
+            color_prefix (str): The user value prefix the kit stores its colors under.
         """
-        QSyntaxHighlighter.__init__(self, document)
+        self.color_prefix = color_prefix
 
         self.pre_defs = [
             "point_obj", "poly_obj", "map_obj", "mesh_obj", "mesh_list", "Matrix3", "Matrix4", "lx",
@@ -763,6 +780,8 @@ class PythonHighlighter(QSyntaxHighlighter):
 
         # Initialize the rules for coloring
         self.makeRules()
+        # Init the base class after the rules exist, since it can highlight the document right away
+        QSyntaxHighlighter.__init__(self, document)
 
     def highlightBlock(self, text: str) -> None:
         """Apply syntax highlighting to the given block of text.
@@ -847,8 +866,12 @@ class PythonHighlighter(QSyntaxHighlighter):
         Returns:
             (QColor): PySide color of the user value.
         """
-        cv = lx.eval(f"user.value {{pyMop.{color_type}}} ?").split(" ")
-        return QColor(*[int(float(c) * 255) for c in cv])
+        try:
+            cv = lx.eval(f"user.value {{{self.color_prefix}.{color_type}}} ?").split(" ")
+            return QColor(*[int(float(c) * 255) for c in cv])
+        except Exception:
+            # Kits may not define every color (e.g. whitespace), so use the default text color.
+            return QColor(TEXT_COLOR)
 
     def getStyles(self) -> None:
         """Formats all user defined colors into self.STYLES."""

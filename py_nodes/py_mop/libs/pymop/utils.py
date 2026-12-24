@@ -51,6 +51,24 @@ IDENTITY = ((1.0, 0.0, 0.0, 0.0),
             (0.0, 0.0, 0.0, 1.0))
 
 
+# Debug probes
+def probe(where, msg=""):
+    """ Print a debug probe line to the Modo event log and the Python console.
+
+    Args:
+        where (str): The place in the code that the probe came from.
+        msg (str): Extra info to print with the probe.
+    """
+    try:
+        line = "[PYMOP PROBE] {}: {}".format(where, msg)
+        try:
+            lx.out(line)
+        except Exception:
+            print(line)
+    except Exception:
+        pass
+
+
 # File Management
 def dir_walk(path, count, sub=None):
     """ Method to help with walking out of a given directory.
@@ -594,10 +612,15 @@ def check_tags(item):
         item (lxu.object.Item): THe item to check tags on.
     """
     # Get encoded tags
+    probe("check_tags", "start item_type={} has_GetTag={}".format(type(item), hasattr(item, "GetTag")))
     desc_tag = lxu.lxID4("DESC")
-    if item.GetTag(desc_tag) is None:
+    current = item.GetTag(desc_tag)
+    probe("check_tags", "DESC current={!r}".format(current))
+    if current is None:
+        probe("check_tags", "creating DESC tag")
         tag = lx.object.StringTag(item)
         tag.Set(desc_tag, "")
+        probe("check_tags", "DESC tag created")
 
 
 def set_line(item_name, line):

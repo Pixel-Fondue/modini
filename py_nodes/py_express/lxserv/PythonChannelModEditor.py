@@ -2,15 +2,63 @@
 import traceback, time, re, os, zipfile
 import modo, lx, lxifc
 import lxu.select, lxu.command
-import PySide
-from PySide6 import *
-from PySide6.QtCore import Qt
-import pyExpressEditor
-from pyExpressEditor import *
+from types import SimpleNamespace
+try:
+    from PySide6 import QtCore, QtGui as QtGuiModule, QtWidgets
+except ImportError:
+    from PySide2 import QtCore, QtGui as QtGuiModule, QtWidgets
+from .editor import ScriptInputWidget, PythonHighlighter
+
+Qt = QtCore.Qt
+
+
+def QAction(text, parent, icon=None, checkable=False):
+    action = QtWidgets.QAction(text, parent)
+    if icon is not None:
+        action.setIcon(icon)
+    action.setCheckable(checkable)
+    return action
+
+
+def setTabWidth(widget, width):
+    # Qt 6 renamed setTabStopWidth to setTabStopDistance.
+    if hasattr(widget, "setTabStopDistance"):
+        widget.setTabStopDistance(width)
+    else:
+        widget.setTabStopWidth(width)
+
+
+def raw_item(item):
+    # The tag interface needs the raw lx item, not a Python wrapper of it.
+    scene = lxu.select.SceneSelection().current()
+    return scene.ItemLookup(item.id)
+
+
+def get_tag(item, tag):
+    # Read a string tag the same way the pymop kit does. Returns None when the tag is missing.
+    try:
+        return lx.object.StringTag(item).Get(lxu.lxID4(tag))
+    except Exception:
+        return None
+
+
+class _QtGuiCompat(object):
+    # PySide 1 exposed the widget classes under QtGui; PySide2 moved them to QtWidgets.
+    def __getattr__(self, name):
+        if name == "QAction":
+            return QAction
+        for module in (QtWidgets, QtGuiModule):
+            if hasattr(module, name):
+                return getattr(module, name)
+        raise AttributeError(name)
+
+
+QtGui = _QtGuiCompat()
+PySide = SimpleNamespace(QtCore=QtCore, QtGui=QtGui)
 
 
 SERVER_NAME = "PythonChannelModEditor"
-pySideApp = PySide.QtGui.QApplication.instance()
+pySideApp = QtWidgets.QApplication.instance()
 
 def GetMainWindow(app):
     tops = app.topLevelWidgets()
@@ -25,7 +73,7 @@ def GetMainWindow(app):
 class pyModHelpGUI(QtGui.QMainWindow):
     def __init__(self, parent = None):
         super(pyModHelpGUI, self).__init__(parent)
-        appInstance = PySide.QtGui.QApplication.instance()
+        appInstance = QtWidgets.QApplication.instance()
         self.helpText = ''
 
         EditorBase = QtGui.QWidget()
@@ -40,7 +88,7 @@ class pyModHelpGUI(QtGui.QMainWindow):
         #Make input widget and set focus
         self.TextEdit = QtGui.QPlainTextEdit()
         self.TextEdit.setSizePolicy(PySide.QtGui.QSizePolicy.Expanding, PySide.QtGui.QSizePolicy.Expanding)
-        self.TextEdit.setTabStopWidth(28)
+        setTabWidth(self.TextEdit, 28)
         self.TextEdit.setUndoRedoEnabled(True)
         self.TextEdit.setFocusPolicy(PySide.QtCore.Qt.StrongFocus)
         self.TextEdit.setFocus(PySide.QtCore.Qt.OtherFocusReason)
@@ -64,7 +112,7 @@ class pyModHelpGUI(QtGui.QMainWindow):
         self.TextEdit.moveCursor(QtGui.QTextCursor.Start)
 
         # setup Close event
-        appInstance.aboutToQuit.connect(self.closeEvent)
+        appInstance.aboutToQuit.connect(self.close)
 
         self.move(500,200)
         self.resize(500,500)
@@ -75,8 +123,11 @@ class pyModHelpGUI(QtGui.QMainWindow):
         # pyExpressFile  = __file__
         pyExpressFile = os.path.abspath(__file__)
         helpFile = os.path.join(os.path.split( os.path.split( pyExpressFile )[0] )[0], 'help', 'help.txt')
-        with open( helpFile, 'r') as hlpFile:
-            self.helpText = hlpFile.read()
+        if os.path.isfile(helpFile):
+            with open( helpFile, 'r') as hlpFile:
+                self.helpText = hlpFile.read()
+        else:
+            self.helpText = 'Help file not found: %s' % helpFile
 
 
 class pyModEditorGUI(QtGui.QMainWindow):
@@ -86,7 +137,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.parent = parent
         # Get folders
         pyExpressFile = os.path.abspath(__file__)
-        self.exampleFolder = os.path.join(os.path.split( os.path.split( pyExpressFile )[0] )[0], 'presets')
+        self.exampleFolder = os.path.join(os.path.split( os.path.split( pyExpressFile )[0] )[0], 'examples')
         self.iconFolder =  os.path.join(os.path.split( os.path.split( pyExpressFile )[0] )[0], 'icons')
 
         # Color Modifications
@@ -96,22 +147,20 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.initText = """# python"""
         self.cMOD_Item = cMOD_Item
 
-        if not cMOD_Item.hasTag('ERRO'):
-            tagErroID = lxu.lxID4('ERRO')
-            tagErro = lx.object.StringTag( cMOD_Item )
-            tagErro.Set( tagErroID, str(0) )
+        tag_item = raw_item(cMOD_Item)
+        error_line = get_tag(tag_item, 'ERRO')
+        if error_line is None:
+            tagErro = lx.object.StringTag( tag_item )
+            tagErro.Set( lxu.lxID4('ERRO'), str(0) )
             self.errorTagLine = 0
         else:
-            error_line = cMOD_Item.readTag('ERRO')
             self.errorTagLine = int(error_line) if error_line else 0
 
-        if not cMOD_Item.hasTag('DESC'): # Tag: CODE
-            tagID = lxu.lxID4('DESC')
-            tag = lx.object.StringTag( cMOD_Item )
-            tag.Set(tagID, '')
+        cmd = get_tag(tag_item, 'DESC')
+        if cmd is None: # Tag: CODE
+            tag = lx.object.StringTag( tag_item )
+            tag.Set(lxu.lxID4('DESC'), '')
             cmd = ''
-        else:
-            cmd = cMOD_Item.readTag('DESC')
 
         self.init = 0
 
@@ -133,18 +182,18 @@ class pyModEditorGUI(QtGui.QMainWindow):
         EditorLayout.setSpacing(2)
 
         #Make input widget and set focus
-        self.TextEdit = ScriptInputWidget(self, self)
-        self.TextEdit.setTabStopWidth(28)
+        self.TextEdit = ScriptInputWidget(self, parent=self)
+        setTabWidth(self.TextEdit, 28)
         self.TextEdit.setUndoRedoEnabled(True)
         self.TextEdit.setFocusPolicy(PySide.QtCore.Qt.StrongFocus)
         self.TextEdit.setFocus(PySide.QtCore.Qt.OtherFocusReason)
         self.TextEdit.setWordWrapMode(QtGui.QTextOption.NoWrap)
         self.TextDocument = self.TextEdit.document()
         self.TextDocument.setPlainText(noteText)
-        self.TextEdit._errorLine = self.errorTagLine
+        self.TextEdit.error_line = self.errorTagLine
 
         #self.highlighterInput = InputHighlighter(self.TextDocument, parent=self.TextEdit)
-        self.highlighterInput = PythonHighlighter(self.TextDocument, parent=self.TextEdit)
+        self.highlighterInput = PythonHighlighter(self.TextDocument, parent=self.TextEdit, color_prefix="pyExp")
         self.TextEdit.highlightErrorLine()
         # Menu
         menuBar = self.buildMenu()
@@ -172,8 +221,8 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.TextEdit.setStyleSheet(colorSheet)
 
     def getExamples(self):
-        # retrun the directories in the presets folder
-        #pyExpressFile  = __file__
+        # return the directories in the examples folder
+        self.exampleList = []
 
         if os.path.isdir( self.exampleFolder):
             exDirList = os.listdir( self.exampleFolder)
@@ -236,10 +285,10 @@ class pyModEditorGUI(QtGui.QMainWindow):
         # Modo 10+
         tmp += '\n<package version="1000">'
         # No need to restart
-        tmp += '\n\t<kit name="pythonMeshOp" restart="NO">'
+        tmp += '\n\t<kit name="PythonChannelMod" restart="NO">'
         # For each file add target
         for i in files:
-            tmp += ('\n\t\t<source target="pythonMeshOp/presets/%s/%s">%s</source>' % (folder, i, i))
+            tmp += ('\n\t\t<source target="PythonChannelMod/examples/%s/%s">%s</source>' % (folder, i, i))
         tmp += ('\n\t</kit>\n\t<message button="Help">%s</message>\n</package>' % (message))
         # Return Text
         return tmp
@@ -272,7 +321,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
                             print(namePath)
                             exFilePathsApp( namePath )
                             # Add file and replace \ characters with / for index.xml
-                            exFileApp( namePath.split('presets\\'+selExample+'\\')[1].replace('\\', '/') )
+                            exFileApp( os.path.relpath(namePath, exDirectory).replace('\\', '/') )
 
                     # Generate Index Data
                     indexData = self.MakeIndex( selExample, exFilesList, 'Package will be available after you re-open the pyExpress Editor.')
@@ -366,7 +415,7 @@ class pyModEditorGUI(QtGui.QMainWindow):
         if (match):
             inputList = match.group(2).replace("\"", '').replace(' ', '')
 
-        lx.eval(SERVER_NAME +'.SetCode ' + self.cMOD_Item.idx_op_id + ' {' + code + '}' + ' {' + outputList + '}' + ' {' + inputList + '}')
+        lx.eval(SERVER_NAME +'.SetCode ' + self.cMOD_Item.id + ' {' + code + '}' + ' {' + outputList + '}' + ' {' + inputList + '}')
 
         self.TextEdit.setStyleSheet( self.StyleSaved )
 
@@ -415,18 +464,18 @@ class pyModEditorGUI(QtGui.QMainWindow):
         # Init Icons
         MODO_ico_Path = os.path.join(self.iconFolder, "MODO_16.png")
         MODO_ico = QtGui.QIcon(MODO_ico_Path)
-        pyExpress_ico_Path = os.path.join(self.iconFolder, "pyExpress_13.png")
+        pyExpress_ico_Path = os.path.join(self.iconFolder, "pyExp_13.png")
         pyExpress_ico = QtGui.QIcon(pyExpress_ico_Path)
         pySyntax_ico_Path = os.path.join(self.iconFolder, "Python_Icon.png")
         pySyntax_ico = QtGui.QIcon(pySyntax_ico_Path)
-        pySave_ico_Path = os.path.join(self.iconFolder, "pyExpress_Save.png")
+        pySave_ico_Path = os.path.join(self.iconFolder, "pyMop_Save.png")
         pySave_ico = QtGui.QIcon(pySave_ico_Path)
 
         # set icons
         self.saveAction.setIcon(pySave_ico)
 
         # Get Examples
-        exampleList = self.getExamples()
+        self.getExamples()
 
         self.menuExample = QtGui.QMenu('&Examples')
         # Loop though Examples and add to menu
@@ -441,12 +490,12 @@ class pyModEditorGUI(QtGui.QMainWindow):
                 if exFile.lower().endswith( ('.py', '.txt') ):
                     # Build Code Actions
                     self.menuDict[ exName+'_Code' ] = QtGui.QAction( 'Replace Code: '+ exFile, self.menuBar, icon = pyExpress_ico, checkable=False)
-                    self.menuDict[ exName+'_Code' ].triggered.connect( lambda example = os.path.join(exName, exFile): self.loadExample( example, 'code' ) )
+                    self.menuDict[ exName+'_Code' ].triggered.connect( lambda checked=False, example = os.path.join(exName, exFile): self.loadExample( example, 'code' ) )
                     exMenu.addAction( self.menuDict[ exName+'_Code' ] )
                 elif exFile.lower().endswith('.lxo'):
                     # Build Code Actions
                     self.menuDict[ exName+'_Scene' ] = QtGui.QAction( 'Open Scene: '+ exFile , self.menuBar, icon = MODO_ico, checkable=False)
-                    self.menuDict[ exName+'_Scene' ].triggered.connect( lambda example = os.path.join(exName, exFile): self.loadExample( example, 'scene' ) )
+                    self.menuDict[ exName+'_Scene' ].triggered.connect( lambda checked=False, example = os.path.join(exName, exFile): self.loadExample( example, 'scene' ) )
                     exMenu.addAction( self.menuDict[ exName+'_Scene' ] )
                 elif exFile.lower().endswith( '.png' ):
                     # add icon
@@ -483,8 +532,8 @@ class pyModEditorGUI(QtGui.QMainWindow):
         self.packExampleAction.triggered.connect(	lambda: self.exportPackage('example'))
         return self.menuBar
 
-    def closeEvent(self):
-        self.close()
+    def closeEvent(self, event):
+        event.accept()
 
     def createAnim(self):
         self.anim = QtCore.QPropertyAnimation(self, 'size', self)
@@ -522,7 +571,7 @@ class pyExpressEditorCommand(lxu.command.BasicCommand):
         tops = pySideApp.topLevelWidgets()
         for top in tops:
             # Find the correct window
-            if top.windowTitle() == "pyExpress Editor: " + self.pyExpress.name :
+            if top.windowTitle() == "PyExpress Editor: " + self.pyExpress.name :
                 # close window
                 top.close()
 
@@ -580,7 +629,7 @@ class SetPythonCode(lxu.command.BasicCommand):
 
             #code = "Testing"
             tagID = lxu.lxID4('DESC')
-            tag = lx.object.StringTag( item )
+            tag = lx.object.StringTag( raw_item(item) )
             tag.Set(tagID, code)
 
 
@@ -590,10 +639,10 @@ class SetPythonCode(lxu.command.BasicCommand):
                 outChans = self.dyna_String(2, 0)
 
                 # Get list before setting
-                prevOuts = item.readTag('UOUT')
+                prevOuts = get_tag(raw_item(item), 'UOUT')
 
                 tagID = lxu.lxID4('UOUT')
-                tag = lx.object.StringTag( item )
+                tag = lx.object.StringTag( raw_item(item) )
                 tag.Set(tagID, outChans)
 
                 # Check to see if channels need updating
@@ -605,10 +654,10 @@ class SetPythonCode(lxu.command.BasicCommand):
                 inChans = self.dyna_String(3, 0)
 
                 # Get list before setting
-                prevIns = item.readTag('UINP')
+                prevIns = get_tag(raw_item(item), 'UINP')
 
                 tagID = lxu.lxID4('UINP')
-                tag = lx.object.StringTag( item )
+                tag = lx.object.StringTag( raw_item(item) )
                 tag.Set(tagID, inChans)
 
                 # Check to see if channels need updating
@@ -645,20 +694,15 @@ class SetErrorLine(lxu.command.BasicCommand):
             item = modo.Item(itemID)
 
             tagErroID = lxu.lxID4('ERRO')
-            tagErro = lx.object.StringTag( item )
+            tagErro = lx.object.StringTag( raw_item(item) )
             tagErro.Set( tagErroID, line )
 
             itemName = modo.Item(itemID).name
-            tops = PySide.QtGui.QApplication.topLevelWidgets()
+            tops = QtWidgets.QApplication.topLevelWidgets()
             for top in tops:
-                if top.windowTitle() == "pyExpress Editor: " + itemName :
-                    child = top.children()[2]
-                    childCnt = len( child.children() )
-                    if childCnt > 1:
-                        editor = child.children()[1]
-                    elif childCnt == 1:
-                        editor = child.children()[0]
-                    if childCnt >= 1:
+                if top.windowTitle() == "PyExpress Editor: " + itemName :
+                    editor = top.findChild(ScriptInputWidget)
+                    if editor is not None:
                         editor.error_line = int(line)
                         editor.highlightErrorLine()
 

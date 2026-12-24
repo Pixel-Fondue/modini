@@ -1,33 +1,15 @@
 import argparse
-import os
-import stat
 import sys
 from pathlib import Path
 from shutil import copytree, rmtree
-from typing import Optional, Union, Callable
+from typing import Optional, Union
 
 from rich.console import Console
 
 from .prefs import KITS, ModiniKit, Paths
+from .utils import remove_readonly, stage_kit
 
 console = Console()
-
-
-def remove_readonly(func: Callable, path: Path, exc_info: tuple) -> None:
-    """Clear a read-only attribute and retry a failed removal.
-
-    Args:
-        func: The function that raised the exception.
-        path: The path to the file or directory that failed to be removed.
-        exc_info: Information about the exception that was raised.
-    """
-    error = exc_info[1]
-    if not isinstance(error, PermissionError):
-        raise error
-
-    # If we get a permission error, it's likely because the file is read-only. Clear the read-only attribute and retry.
-    os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
-    func(path)
 
 
 def install(kit: ModiniKit, install_path: Optional[Path] = None) -> None:
@@ -49,7 +31,7 @@ def install(kit: ModiniKit, install_path: Optional[Path] = None) -> None:
         rmtree(modo_kit_path, onerror=remove_readonly)
 
     console.print(f"Installing [bold green]kit {kit.name}[/bold green] to [blue]{modo_kit_path}[/blue]")
-    copytree(src=kit.source, dst=modo_kit_path)
+    copytree(src=stage_kit(kit), dst=modo_kit_path)
 
     if kit.preset.exists():
         for preset in kit.preset.iterdir():

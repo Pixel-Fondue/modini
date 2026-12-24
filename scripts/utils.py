@@ -1,8 +1,49 @@
+import os
+import stat
 from pathlib import Path
-from shutil import rmtree
-from typing import Iterable, List, Tuple
+from shutil import copy2, copytree, ignore_patterns, rmtree
+from typing import Callable, Iterable, List, Tuple
 
 from .prefs import Paths, ModiniKit
+
+
+def remove_readonly(func: Callable, path: Path, exc_info: tuple) -> None:
+    """Clear a read-only attribute and retry a failed removal.
+
+    Args:
+        func: The function that raised the exception.
+        path: The path to the file or directory that failed to be removed.
+        exc_info: Information about the exception that was raised.
+    """
+    error = exc_info[1]
+    if not isinstance(error, PermissionError):
+        raise error
+
+    # If we get a permission error, it's likely because the file is read-only. Clear the read-only attribute and retry.
+    os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+    func(path)
+
+
+def stage_kit(kit: ModiniKit) -> Path:
+    """Copies a kit's source and its shared files into the build staging folder.
+
+    Args:
+        kit (ModiniKit): The kit to stage.
+
+    Returns:
+        The staged kit folder, named after the kit source folder.
+    """
+    staging = Paths.build / "staging" / kit.source.name
+    if staging.exists():
+        rmtree(staging, onerror=remove_readonly)
+    copytree(kit.source, staging, ignore=ignore_patterns("*.pyc", "DS_Store"))
+
+    for source, destination in kit.shared:
+        target = staging / destination
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copy2(source, target)
+
+    return staging
 
 
 def format_configs(kit: ModiniKit, prod: str) -> Tuple[str, List[Tuple[str, str]]]:
@@ -37,7 +78,7 @@ def cleanup(kits: Iterable[ModiniKit]) -> None:
                 package.unlink()
 
         if kit.preset_build.exists():
-            rmtree(kit.preset_build)
+            rmtree(kit.preset_build, onerror=remove_readonly)
 
     Paths.build.mkdir(parents=True, exist_ok=True)
 
