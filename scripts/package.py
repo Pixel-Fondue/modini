@@ -17,7 +17,7 @@ def package(kit: ModiniKit) -> None:
     Args:
         kit: The kit to package.
     """
-    # Stage the kit source with its shared files so the package includes them
+    # Stage the kit source so the package includes it
     source = stage_kit(kit)
     # Get all files in the kit directory and male sure no pyc files come along
     kit_files = [
@@ -37,7 +37,7 @@ def package(kit: ModiniKit) -> None:
     console.print(f"Building [bold green]kit {kit.name}[/bold green] to [blue]{lpk_path}[/blue]")
     kit.build.mkdir(parents=True, exist_ok=True)
     # Update the index.xml
-    index_cfg_data, cfg_data = format_configs(kit, "pro")
+    index_cfg_data, cfg_data = format_configs(kit)
 
     # Build the LPK file.
     with ZipFile(lpk_path, mode="w", compression=ZIP_DEFLATED) as lpk:

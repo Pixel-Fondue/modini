@@ -1,5 +1,6 @@
 import lx
 import lxu
+import lxu.select
 
 
 # Diction User Channels
@@ -29,11 +30,45 @@ def get_tag(item, tag):
     Args:
         item (lxu.object.Item): The item to get the tag from.
         tag (str): The name of the tag to set.
+
+    Returns:
+        (str): The value of the tag or None if the tag is missing.
     """
     if item:
-        tagID = lxu.lxID4(tag)
-        tag = lx.object.StringTag(item)
-        return tag.Get(tagID)
+        try:
+            tagID = lxu.lxID4(tag)
+            tag = lx.object.StringTag(item)
+            return tag.Get(tagID)
+        except Exception:
+            return None
+
+
+def ensure_tag(item, tag, default=""):
+    """Method to make sure a tag exists on the item, setting it to default if it is missing.
+
+    Args:
+        item (lxu.object.Item): The item to check the tag on.
+        tag (str): The name of the tag.
+        default (any): Value to set the tag to if it is missing.
+
+    Returns:
+        (str): The value of the tag.
+    """
+    value = get_tag(item, tag)
+    if value is None:
+        set_tag(item, tag, default)
+        value = str(default)
+    return value
+
+
+def raw_item(item):
+    """The tag interface needs the raw lx item, not a Python wrapper of it.
+
+    Args:
+        item (modo.Item): The wrapped item.
+    """
+    scene = lxu.select.SceneSelection().current()
+    return scene.ItemLookup(item.id)
 
 
 def check_tags(item):

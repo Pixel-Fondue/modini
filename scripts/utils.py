@@ -1,7 +1,7 @@
 import os
 import stat
 from pathlib import Path
-from shutil import copy2, copytree, ignore_patterns, rmtree
+from shutil import copytree, ignore_patterns, rmtree
 from typing import Callable, Iterable, List, Tuple
 
 from .prefs import Paths, ModiniKit
@@ -25,7 +25,7 @@ def remove_readonly(func: Callable, path: Path, exc_info: tuple) -> None:
 
 
 def stage_kit(kit: ModiniKit) -> Path:
-    """Copies a kit's source and its shared files into the build staging folder.
+    """Copies a kit's source into the build staging folder.
 
     Args:
         kit (ModiniKit): The kit to stage.
@@ -38,33 +38,23 @@ def stage_kit(kit: ModiniKit) -> Path:
         rmtree(staging, onerror=remove_readonly)
     copytree(kit.source, staging, ignore=ignore_patterns("*.pyc", "DS_Store"))
 
-    for source, destination in kit.shared:
-        target = staging / destination
-        target.parent.mkdir(parents=True, exist_ok=True)
-        copy2(source, target)
-
     return staging
 
 
-def format_configs(kit: ModiniKit, prod: str) -> Tuple[str, List[Tuple[str, str]]]:
-    """Formats all .cfg data to work with the proper product version.
+def format_configs(kit: ModiniKit) -> Tuple[str, List[Tuple[str, str]]]:
+    """Formats all .cfg data to work with the kit version.
 
     Args:
         kit (ModiniKit): The kit to format configs for.
-        prod (str): The product the configs belong to.
 
     Returns:
         The formatted index and config files.
     """
     cfg_list = []
-    kit_product = f"{kit.name}_{prod}"
-    index_data = kit.index.read_text().replace(
-        "modini_dev", kit_product).replace(
-        "modini_ver", kit.version
-    )
+    index_data = kit.index.read_text().replace("modini_ver", kit.version)
     if kit.configs.exists():
         for cfg_file in kit.configs.iterdir():
-            cfg_data = cfg_file.read_text().replace("modini_dev", kit_product)
+            cfg_data = cfg_file.read_text()
             cfg_list.append((cfg_file.name, cfg_data))
 
     return index_data, cfg_list

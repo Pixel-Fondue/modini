@@ -30,10 +30,7 @@ except ImportError:
 
 import pydoc
 
-try:
-    from .editor_styles import Styles, SWAP_DICT
-except ImportError:
-    from editor_styles import Styles, SWAP_DICT
+from .config import Styles, SWAP_DICT, Preferences
 
 try:
     import lx
@@ -64,11 +61,12 @@ LINE_HIGHLIGHT_ERROR_COLOR = QColor(255, 0, 0, 40)
 
 class ScriptInputWidget(QPlainTextEdit):
 
-    def __init__(self, editor, tabs=False, parent=None):
+    def __init__(self, editor, tabs=False, parent=None, pref_prefix="pyMop"):
         super(ScriptInputWidget, self).__init__(parent)
 
         # Setup vars
         self.editor = editor
+        self.pref_prefix = pref_prefix
         self.error_line = 0
         self.show_error = True
         self.completer = None
@@ -131,7 +129,11 @@ class ScriptInputWidget(QPlainTextEdit):
         self.tabs = tabs
         self.tab_value = "\t" if self.tabs else "    "
         # Update the show tabs preference
-        lx.command("user.value", name="pyMop.tabs", value=tabs)
+        try:
+            lx.command("user.value", name=f"{self.pref_prefix}.{Preferences.TABS}", value=tabs)
+        except Exception:
+            # The kit does not define this preference.
+            pass
 
     def convert_tabs(self, to_spaces: bool = True) -> None:
         # Get the code

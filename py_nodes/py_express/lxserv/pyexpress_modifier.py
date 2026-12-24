@@ -1,6 +1,4 @@
 # python
-import os
-import math
 import traceback
 
 import lx, lxu, lxifc

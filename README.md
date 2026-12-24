@@ -29,7 +29,7 @@ Available `pack` command and flags:
 | Command | Flag(s) | Description |
 | --- | --- | --- |
 | `uv run pack` | — | Package all configured kits as Modo LPK packages. |
-| `uv run pack` | `--node <source> [<source> ...]` | Package only the specified kit source folder(s). One or more configured source names are accepted: `py_mop` and `py_express`. |
+| `uv run pack` | `--node <source> [<source> ...]` | Package only the specified kit source folder(s). One or more configured source names are accepted: `py_editor`, `py_mop` and `py_express`. |
 | `uv run pack` | `--help` | Display help and exit. |
 
 Node kits and their presets are packaged as separate LPK files.
@@ -41,7 +41,7 @@ Available `install` command and flags:
 | Command | Flag(s) | Description |
 | --- | --- | --- |
 | `uv run install` | — | Install all configured kits into the current user's Modo Kits directory. |
-| `uv run install` | `--node <source> [<source> ...]` | Install only the specified kit source folder(s). One or more configured source names are accepted: `py_mop` and `py_express`. |
+| `uv run install` | `--node <source> [<source> ...]` | Install only the specified kit source folder(s). One or more configured source names are accepted: `py_editor`, `py_mop` and `py_express`. |
 | `uv run install` | `--help` | Display help and exit. |
 
 > [!Note]

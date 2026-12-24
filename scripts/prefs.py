@@ -1,6 +1,5 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Tuple
 
 import toml
 
@@ -32,8 +31,6 @@ class ModiniKit:
     index: Path
     configs: Path
     version: str
-    # Files shared from outside the kit source: (file to copy, destination relative to the kit).
-    shared: List[Tuple[Path, Path]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -42,7 +39,6 @@ class Paths:
     root_path = Path(__file__).parent.parent.absolute()
     pyproject = root_path / "pyproject.toml"
     nodes_path = root_path / "py_nodes"
-    editor_source = root_path / "py_editor"
     license_path = root_path / "LICENSE"
     build = root_path / "build"
     # Installation paths
@@ -54,6 +50,16 @@ class Paths:
 
 KITS = [
     ModiniKit(
+        name="modini_editor",
+        source=Paths.nodes_path / "py_editor",
+        build=Paths.build / "py_editor",
+        preset=Paths.nodes_path / "py_editor" / "presets",
+        preset_build=Paths.build / "py_editor_presets",
+        index=Paths.nodes_path / "py_editor" / "index.cfg",
+        configs=Paths.nodes_path / "py_editor" / "configs",
+        version=get_version(Paths.pyproject),
+    ),
+    ModiniKit(
         name="pythonMeshOp",
         source=Paths.nodes_path / "py_mop",
         build=Paths.build / "py_mop",
@@ -62,10 +68,6 @@ KITS = [
         index=Paths.nodes_path / "py_mop" / "index.cfg",
         configs=Paths.nodes_path / "py_mop" / "configs",
         version=get_version(Paths.pyproject),
-        shared=[
-            (Paths.editor_source / "editor.py", Path("libs", "pymop", "editor.py")),
-            (Paths.editor_source / "editor_styles.py", Path("libs", "pymop", "editor_styles.py")),
-        ],
     ),
     ModiniKit(
         name="PythonChannelMod",
@@ -76,9 +78,5 @@ KITS = [
         index=Paths.nodes_path / "py_express" / "index.cfg",
         configs=Paths.nodes_path / "py_express" / "configs",
         version=get_version(Paths.pyproject),
-        shared=[
-            (Paths.editor_source / "editor.py", Path("lxserv", "editor.py")),
-            (Paths.editor_source / "editor_styles.py", Path("lxserv", "editor_styles.py")),
-        ],
     ),
 ]
